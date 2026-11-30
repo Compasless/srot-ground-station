@@ -16,7 +16,7 @@ Two independent products in one repo:
 
 Bondor connects to the vehicle either **directly over USB serial** or **over UDP** (behind an
 external MAVLink router); the ESP32-C3 bridges a 433 MHz LoRa link and re-synthesises MAVLink
-from a compact 39-byte telemetry frame.
+from a compact 41-byte telemetry frame.
 
 ## Where it sits
 
@@ -36,10 +36,10 @@ piloting.
 holds the vehicle's port, Bondor cannot open it, and vice versa. To run both simultaneously
 you need either an external MAVLink router (Bondor then connects as UDP) or the LoRa link.
 
-⚠️ **The LoRa bridge synthesises its own GCS heartbeat** (255/190) as slot filler. That means a
-LoRa link alone will keep the vehicle's GCS failsafe satisfied **even if the Jetson has died** —
-the failsafe is not source-specific. Keep this in mind before treating "no failsafe fired" as
-evidence the companion is alive.
+⚠️ **The LoRa bridge synthesises its own GCS heartbeat** (255/190) as slot filler. It does
+not satisfy the default companion identity 255/191. If `FS_GCS_COMPID` is wildcarded to 0,
+that heartbeat can satisfy the failsafe even if the companion has died. Read back the
+identity parameters before treating "no failsafe fired" as evidence the companion is alive.
 
 ---
 
@@ -140,13 +140,15 @@ catch a Bondor-side drift.
 
 ## UDP: the port is exclusive in practice
 
-MEASURED: two processes both binding 14550 with `SO_REUSEADDR` — which we do and pymavlink
-does — both succeed, and **the newcomer takes the stream** (544 datagrams vs a trickle over
+MEASURED: two processes both binding 14550 with `SO_REUSEADDR` — which older Bondor builds
+did and pymavlink does — both succeed, and **the newcomer takes the stream** (544 datagrams vs a trickle over
 6 s). So connecting Bondor on top of a running duburi_ws does not fail; it silently starves
-the companion of telemetry and command ACKs. `UdpLink` probes the port BEFORE binding and
-raises a persistent `conflict` that incoming data does not clear — data arriving is not
-evidence the problem is gone, it is evidence we took someone else's. Do not "fix" that by
-clearing `conflict` on first message.
+the companion of telemetry and command ACKs. `UdpLink` probes the port BEFORE binding
+and refuses a detected conflict. Its final bind
+also uses `reuseAddr: false`, so a late-arriving competitor cannot slip between the probe
+and bind. Configure a separate router destination for Bondor; do not re-enable shared
+binding as a workaround for a conflict. A warning while stealing the companion's stream
+is not adequate protection.
 
 ## Absence is data (fw rev 3+, and rev 5 makes it routine)
 
@@ -204,13 +206,16 @@ the failsafe still runs, it just accepts any component on the configured sysid. 
 else — params, tuning, calibration, payload roles, export — needs no arming at all and
 works regardless.
 
-Three properties make this safe, and none should be "tidied away":
-1. It is a **PARAM_SET only, never PREFLIGHT_STORAGE**, so a power cycle restores the
-   flight value by itself. The safe state is the default and forgetting is harmless.
-2. The banner says plainly that **pressing Save on the Parameters tab makes it permanent** —
-   which matters because the take-turns runbook tells operators to Save for payload roles.
-3. A restore button is offered whenever the wildcard is active, so the state is never
-   invisible.
+**Persistence correction (verified against Hengla `db300474`):**
+`PARAM_SET` calls `params::set()`, which writes ordinary parameters to NVS immediately.
+The wildcard is therefore **persistent as soon as it is accepted**, even without
+`PREFLIGHT_STORAGE` or an import. A power cycle does not restore the flight identity.
+The earlier version of this paragraph and the Dive banner claimed otherwise.
+
+Keep the saved wildcard visible, retain an explicit restore button, and read back
+`FS_GCS_COMPID = 191` before autonomous use. A truly temporary bench mode would require
+an explicit firmware protocol with a bounded lifetime; do not pretend a persistent
+parameter is temporary by omitting a Save command.
 
 ---
 

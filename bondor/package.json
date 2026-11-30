@@ -14,7 +14,8 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "start": "electron-vite preview",
     "rebuild": "electron-rebuild -f -w serialport",
-    "postinstall": "electron-rebuild -f -w serialport"
+    "postinstall": "electron-rebuild -f -w serialport",
+    "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
     "node-mavlink": "^2.0.2",

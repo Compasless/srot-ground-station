@@ -154,10 +154,14 @@ export interface MavMessage {
   name: string
   fields: Record<string, number | string | number[]>
   ts: number // epoch ms when received
+  sourceSystem: number
+  sourceComponent: number
+  session: number // main-process connection generation, not a hardware identity
 }
 
 export interface CommandLongArgs {
   command: number
+  session?: number // reject a delayed IPC command after its connection has retired
   params?: number[] // param1..param7 (missing → 0)
   targetSystem?: number
   targetComponent?: number
@@ -174,12 +178,14 @@ export interface ManualControlArgs {
 export interface ParamSetArgs {
   id: string
   value: number
+  session?: number // bind asynchronous imports to the connection reviewed by the operator
   // MAV_PARAM_TYPE (9 = REAL32); firmware treats all as float
   type?: number
 }
 
 export interface ConnectionStatus {
   connected: boolean
+  session?: number // changes whenever an explicit connect/disconnect retires a link
   kind?: ConnectOptions['kind']
   detail?: string
   error?: string
