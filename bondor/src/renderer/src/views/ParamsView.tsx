@@ -35,6 +35,7 @@ import {
 } from '../utils/paramFile'
 
 interface PendingImport {
+  session: number | undefined
   fileName: string
   diff: ParamDiff
   badLines: string[]
@@ -55,7 +56,7 @@ export default function ParamsView(): JSX.Element {
   const [pending, setPending] = useState<PendingImport | null>(null)
   const [applying, setApplying] = useState(false)
   const [applyDone, setApplyDone] = useState(0)
-  const [result, setResult] = useState<{ ok: number; failed: string[] } | null>(null)
+  const [result, setResult] = useState<{ ok: number; failed: string[]; cancelled?: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveOutcome, setSaveOutcome] = useState<SaveOutcome | null>(null)
 
@@ -82,11 +83,17 @@ export default function ParamsView(): JSX.Element {
   }
 
   const doPickImport = async (): Promise<void> => {
+    const session = useTelemetry.getState().status.session
     const picked = await pickTextFile('.params,.txt')
     if (!picked) return
+    if (session !== useTelemetry.getState().status.session || !useTelemetry.getState().status.connected) {
+      setResult({ ok: 0, failed: [], cancelled: true })
+      return
+    }
     const parsed = parseParams(picked.text)
     setResult(null)
     setPending({
+      session,
       fileName: picked.name,
       diff: diffParams(parsed.values, paramValues),
       badLines: parsed.badLines,
@@ -97,6 +104,11 @@ export default function ParamsView(): JSX.Element {
 
   const doApply = async (): Promise<void> => {
     if (!pending) return
+    if (pending.session !== useTelemetry.getState().status.session || !useTelemetry.getState().status.connected) {
+      setPending(null)
+      setResult({ ok: 0, failed: [], cancelled: true })
+      return
+    }
     setApplying(true)
     setApplyDone(0)
     const res = await writeParams(
@@ -105,7 +117,8 @@ export default function ParamsView(): JSX.Element {
     )
     setApplying(false)
     setPending(null)
-    setResult({ ok: res.written.length, failed: res.failed })
+    setResult({ ok: res.written.length, failed: res.failed, cancelled: res.cancelled })
+    if (res.cancelled) return
     // params::set() persists each write immediately, so this is belt-and-braces — but
     // it also covers the deferred calibration flush for any CAL_* rows. Surface its
     // outcome too: an import that wrote every row but failed to flush is still a loss.
@@ -180,6 +193,7 @@ export default function ParamsView(): JSX.Element {
             `The vehicle refused the save request (${saveOutcome.detail ?? 'no detail'}).`}
           {saveOutcome.state === 'assumed' &&
             'Save request accepted, but this firmware does not confirm writes. Reload the parameters to verify they stuck.'}
+          {saveOutcome.state === 'cancelled' && `Save unconfirmed: ${saveOutcome.detail}.`}
           {saveOutcome.state === 'no-reply' &&
             'No acknowledgement from the vehicle — the save may not have happened. Check the link and try again.'}
         </Alert>
@@ -187,11 +201,13 @@ export default function ParamsView(): JSX.Element {
 
       {result && (
         <Alert
-          severity={result.failed.length ? 'warning' : 'success'}
+          severity={result.cancelled || result.failed.length ? 'warning' : 'success'}
           onClose={() => setResult(null)}
           sx={{ mb: 2 }}
         >
-          {result.failed.length
+          {result.cancelled
+            ? `Import cancelled because the connection changed. ${result.ok} rows were confirmed on the previous connection; the current board was not saved.`
+            : result.failed.length
             ? `Wrote ${result.ok}. NOT confirmed: ${result.failed.join(', ')} — re-import or set these by hand.`
             : `Imported ${result.ok} parameter${result.ok === 1 ? '' : 's'}, all confirmed by the vehicle.`}
         </Alert>

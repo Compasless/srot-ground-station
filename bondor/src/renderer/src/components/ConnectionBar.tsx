@@ -148,10 +148,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
           </Typography>
         )}
 
-        {/* We took a port someone else was already using. Rendered as an ERROR chip
-            rather than a caption because the victim is the OTHER process: Bondor is
-            receiving fine while a running mission is being starved of telemetry and
-            command ACKs. Nothing else in either UI would say so. */}
+        {/* A conflicting port is refused, so the running companion keeps its stream. */}
         {status.conflict && (
           <Chip
             size="small"

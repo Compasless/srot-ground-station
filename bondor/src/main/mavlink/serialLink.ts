@@ -17,6 +17,7 @@ export async function listSerialPorts(): Promise<SerialPortInfo[]> {
 
 export class SerialLink implements MavlinkLink {
   private port: SerialPort
+  private closed = false
 
   constructor(opts: ConnectOptions, cb: LinkCallbacks) {
     const path = opts.path ?? ''
@@ -25,15 +26,21 @@ export class SerialLink implements MavlinkLink {
     this.port = new SerialPort(
       { path, baudRate, autoOpen: false, hupcl: false },
       (err) => {
-        if (err) cb.onStatus({ connected: false, error: err.message })
+        if (err && !this.closed) cb.onStatus({ connected: false, error: err.message })
       }
     )
 
-    this.port.on('data', (buf: Buffer) => cb.onData(buf))
-    this.port.on('error', (err) => cb.onStatus({ connected: false, error: err.message }))
-    this.port.on('close', () => cb.onStatus({ connected: false }))
+    this.port.on('data', (buf: Buffer) => { if (!this.closed) cb.onData(buf) })
+    this.port.on('error', (err) => { if (!this.closed) cb.onStatus({ connected: false, error: err.message }) })
+    this.port.on('close', () => { if (!this.closed) cb.onStatus({ connected: false }) })
 
     this.port.open((err) => {
+      // close() can race an asynchronous open. Retire the descriptor as soon as it
+      // exists, before asserting DTR or announcing a connection the user cancelled.
+      if (this.closed) {
+        if (!err && this.port.isOpen) this.port.close()
+        return
+      }
       if (err) {
         cb.onStatus({ connected: false, error: err.message })
         return
@@ -51,10 +58,11 @@ export class SerialLink implements MavlinkLink {
   }
 
   write(buf: Buffer): void {
-    if (this.port.writable) this.port.write(buf)
+    if (!this.closed && this.port.writable) this.port.write(buf)
   }
 
   close(): void {
+    this.closed = true
     try {
       if (this.port.isOpen) this.port.close()
     } catch {

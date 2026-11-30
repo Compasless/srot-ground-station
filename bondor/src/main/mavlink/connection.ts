@@ -62,6 +62,9 @@ export class MavlinkConnection {
   private onMessage: MessageCb
   private onStatus: StatusCb
   private status: ConnectionStatus = { connected: false }
+  // A retired transport may still emit close/error/data after its successor opens.
+  // Bind every asynchronous callback to the connection that created it.
+  private session = 0
 
   // A Writable that forwards serialised MAVLink frames to the active link.
   private txStream = new Writable({
@@ -81,22 +84,29 @@ export class MavlinkConnection {
   }
 
   private setStatus(s: ConnectionStatus): void {
-    this.status = s
-    this.onStatus(s)
+    this.status = { ...s, session: this.session }
+    this.onStatus(this.status)
   }
 
   connect(opts: ConnectOptions): void {
     this.disconnect()
+    const session = this.session
 
     // Fresh inbound pipeline per connection.
     this.splitter = new MavLinkPacketSplitter({}, { magicNumbers: MAGIC_NUMBERS })
     this.parser = new MavLinkPacketParser()
     this.splitter.pipe(this.parser)
-    this.parser.on('data', (packet: any) => this.handlePacket(packet))
+    const splitter = this.splitter
+    this.parser.on('data', (packet: any) => {
+      if (session === this.session) this.handlePacket(packet)
+    })
 
     const cb = {
-      onData: (buf: Buffer) => this.splitter?.write(buf),
+      onData: (buf: Buffer) => {
+        if (session === this.session) splitter.write(buf)
+      },
       onStatus: (s: LinkStatus) => {
+        if (session !== this.session) return
         this.setStatus({ ...s, kind: opts.kind })
         if (s.connected) this.startHeartbeat()
         else this.stopHeartbeat()
@@ -120,17 +130,22 @@ export class MavlinkConnection {
   }
 
   disconnect(): void {
+    ++this.session
     this.stopHeartbeat()
-    if (this.link) {
-      this.link.close()
-      this.link = null
-    }
+    const retired = this.link
+    this.link = null
+    retired?.close()
+    this.splitter?.destroy()
+    this.parser?.destroy()
     this.splitter = null
     this.parser = null
-    if (this.status.connected) this.setStatus({ connected: false })
+    this.setStatus({ connected: false })
   }
 
   private handlePacket(packet: any): void {
+    // This console commands one fixed SROT vehicle. Router echoes and other MAVLink
+    // peers must never replace its armed state, parameters, or sensor evidence.
+    if (packet.header.sysid !== TARGET_SYSTEM_ID || packet.header.compid !== TARGET_COMPONENT_ID) return
     const clazz = REGISTRY[packet.header.msgid]
     if (!clazz) return
     let data: any
@@ -144,7 +159,17 @@ export class MavlinkConnection {
       const v = data[f.name]
       fields[f.name] = typeof v === 'bigint' ? Number(v) : v
     }
-    this.onMessage({ id: clazz.MSG_ID, name: clazz.MSG_NAME, fields, ts: Date.now() })
+    if (clazz.MSG_NAME === 'COMMAND_ACK') {
+      // MAVLink 2 extensions identify the command recipient. Zero is the legacy /
+      // broadcast form and cannot prove ownership; nonzero foreign targets are refused.
+      if (Number(fields.targetSystem) && Number(fields.targetSystem) !== GCS_SYSTEM_ID) return
+      if (Number(fields.targetComponent) && Number(fields.targetComponent) !== GCS_COMPONENT_ID) return
+    }
+    this.onMessage({
+      id: clazz.MSG_ID, name: clazz.MSG_NAME, fields, ts: Date.now(),
+      sourceSystem: packet.header.sysid, sourceComponent: packet.header.compid,
+      session: this.session
+    })
   }
 
   private startHeartbeat(): void {
@@ -178,6 +203,7 @@ export class MavlinkConnection {
   }
 
   sendCommandLong(args: CommandLongArgs): void {
+    if (args.session !== undefined && args.session !== this.session) return
     const p = args.params ?? []
     const c = new common.CommandLong()
     c.targetSystem = args.targetSystem ?? TARGET_SYSTEM_ID
@@ -206,6 +232,7 @@ export class MavlinkConnection {
   }
 
   sendParamSet(a: ParamSetArgs): void {
+    if (a.session !== undefined && a.session !== this.session) return
     const ps = new common.ParamSet()
     ps.targetSystem = TARGET_SYSTEM_ID
     ps.targetComponent = TARGET_COMPONENT_ID
