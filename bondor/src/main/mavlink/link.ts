@@ -16,9 +16,8 @@ export interface LinkStatus {
   // silence. Withholding `connected` until data arrives would mean a Bondor pointed
   // at an explicit host stays mute and times the vehicle out.
   waiting?: string
-  // We bound a port that ANOTHER PROCESS was already using. Distinct from `waiting`
-  // because incoming data does not clear it -- the newcomer wins the stream, so data
-  // arriving means we are taking someone else's, not that the problem resolved.
+  // Another process already owns the requested UDP port. Binding is refused so
+  // Bondor cannot take the companion's telemetry or command acknowledgements.
   conflict?: string
 }
 

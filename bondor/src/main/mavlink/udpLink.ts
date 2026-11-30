@@ -27,17 +27,14 @@ const FIRST_DATA_TIMEOUT_MS = 4000
  * MUST be called BEFORE we bind our own socket, or it just finds us.
  *
  * MEASURED on the bench, and the numbers are why this exists. Two processes CAN
- * both bind 14550 when both set SO_REUSEADDR -- which Bondor does (below) and
+ * both bind 14550 when both set SO_REUSEADDR -- which older Bondor builds did and
  * pymavlink does too, so duburi_ws does. Both binds succeed, and **the newcomer
  * takes the stream**: with duburi_ws already running, a second binder received 544
  * datagrams in 6 s while the incumbent was left with a trickle.
  *
- * So the danger is the opposite of the intuitive one. Bondor does NOT go blind when
- * it opens on top of a running mission -- it works perfectly, and silently starves
- * the companion of telemetry and command ACKs mid-run, with nothing in either UI to
- * say why. That is why the conflict is reported as a persistent warning that
- * incoming data does not clear: arriving data is not evidence the problem is gone,
- * it is evidence we took someone else's.
+ * Sharing that port can make the GCS look healthy while starving the companion.
+ * A warning after binding is too late. Refuse a detected conflict and use an
+ * exclusive bind, so a process arriving between probe and bind is also protected.
  */
 export function udpPortInUse(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -96,10 +93,10 @@ export class UdpLink implements MavlinkLink {
       if (this.closed) return
       if (inUse) {
         this.conflict =
-          `port ${this.localPort} was ALREADY IN USE when Bondor connected. Both binds ` +
-          'succeed under SO_REUSEADDR and the newcomer takes most of the stream — so ' +
-          'Bondor is very likely STARVING the other process (duburi_ws? QGroundControl?) ' +
-          'of telemetry and command ACKs right now. Close one of them.'
+          `UDP port ${this.localPort} is already in use. Bondor did not bind it. ` +
+          'Choose a separate local port and configure the MAVLink router to send to it.'
+        this.cb.onStatus({ connected: false, error: this.conflict, conflict: this.conflict })
+        return
       }
       this.open()
     })
@@ -117,10 +114,13 @@ export class UdpLink implements MavlinkLink {
   }
 
   private open(): void {
-    const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true })
+    // The probe explains a conflict; the exclusive bind closes its check/bind race.
+    // Sharing the companion's port can steal its telemetry while Bondor looks healthy.
+    const sock = dgram.createSocket({ type: 'udp4', reuseAddr: false })
     this.socket = sock
 
     sock.on('message', (buf, rinfo) => {
+      if (this.closed || this.socket !== sock) return
       if (!this.fixedRemote) this.remote = { host: rinfo.address, port: rinfo.port }
       this.lastDataMs = Date.now()
       this.reopenDelay = RECONNECT_MIN_MS   // a working link resets the backoff
@@ -139,17 +139,19 @@ export class UdpLink implements MavlinkLink {
       this.cb.onData(buf)
     })
     sock.on('error', (err) => {
+      if (this.closed || this.socket !== sock) return
       this.cb.onStatus({ connected: false, error: err.message })
       this.scheduleReopen(err.message)
     })
     sock.on('listening', () => {
+      if (this.closed || this.socket !== sock) return
       // Report connected (the 1 Hz GCS heartbeat depends on it -- see LinkStatus) but
       // say plainly that nothing has arrived yet.
       this.status({ waiting: 'listening — no data from the vehicle yet' })
     })
 
     this.firstDataTimer = setTimeout(() => {
-      if (this.sawData || this.closed) return
+      if (this.sawData || this.closed || this.socket !== sock || this.reopenTimer) return
       // Nothing arrived. Note this is NOT the collision case -- a colliding Bondor
       // receives fine. This is a dead bridge, a wrong port, or an unpowered vehicle.
       this.status({
@@ -161,7 +163,7 @@ export class UdpLink implements MavlinkLink {
 
     if (!this.stallTimer) {
       this.stallTimer = setInterval(() => {
-        if (this.closed || !this.sawData || this.stalled) return
+        if (this.closed || this.reopenTimer || !this.socket || !this.sawData || this.stalled) return
         const age = Date.now() - this.lastDataMs
         if (age >= STALL_MS) {
           this.stalled = true
@@ -176,7 +178,7 @@ export class UdpLink implements MavlinkLink {
       sock.bind(this.localPort)
     } catch (e: any) {
       // Synchronous bind throws are rare; async ones arrive on 'error' above.
-      this.cb.onStatus({ connected: false, error: String(e?.message ?? e) })
+      this.scheduleReopen(String(e?.message ?? e))
     }
   }
 
@@ -186,6 +188,10 @@ export class UdpLink implements MavlinkLink {
 
   private scheduleReopen(why: string): void {
     if (this.closed || this.reopenTimer) return
+    if (this.firstDataTimer) {
+      clearTimeout(this.firstDataTimer)
+      this.firstDataTimer = null
+    }
     const delay = this.reopenDelay
     this.reopenDelay = Math.min(this.reopenDelay * 2, RECONNECT_MAX_MS)
     this.cb.onStatus({

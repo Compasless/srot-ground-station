@@ -230,7 +230,7 @@ export default function DiveView(): JSX.Element {
                     disabled={!connected}
                     onClick={() => setParam('FS_GCS_COMPID', FS_GCS_WILDCARD)}
                   >
-                    Enable bench mode (FS_GCS_COMPID = 0)
+                    Enable bench mode (saved FS_GCS_COMPID = 0)
                   </Button>
                 </Box>
               </Alert>
@@ -241,18 +241,19 @@ export default function DiveView(): JSX.Element {
                 arming requires the companion failsafe to be satisfiable by us.
                 Wildcarding the compid does exactly that and nothing more: the failsafe
                 still runs, it just accepts any component on the configured sysid.
-                NOT SAVED, deliberately -- a PARAM_SET is runtime-only, so a power cycle
-                restores the flight value on its own. That makes the safe state the
-                default and forgetting harmless. */}
+                The board's params::set() writes this PARAM_SET to NVS immediately.
+                Reboot is not a restore. Keep the persisted scope visible and require an
+                explicit restoration of the companion identity before autonomous use. */}
             {benchMode && (
               <Alert severity="info" sx={{ mb: 1.5 }}>
                 <b>Bench mode active</b> — FS_GCS_COMPID is wildcarded, so Bondor&apos;s own
                 heartbeat satisfies the companion failsafe. Arming, motor test and motor
                 direction all work with Bondor alone. <b>Not for an autonomous run:</b> a
                 dead companion can no longer be told apart from a live GCS, so the vehicle
-                would station-keep instead of surfacing. This is runtime-only and reverts on
-                the next board reboot — <b>but do NOT press Save on the Parameters tab while
-                it is active</b>, or it becomes permanent.
+                can continue satisfying this failsafe. <b>This setting is saved immediately
+                and survives a board reboot.</b> Restore the flight identity below before an
+                autonomous run, then read back FS_GCS_COMPID = {COMPANION_COMPONENT_ID}. Skipping
+                Save does not make this temporary.
                 <Box sx={{ mt: 1 }}>
                   <Button
                     size="small"

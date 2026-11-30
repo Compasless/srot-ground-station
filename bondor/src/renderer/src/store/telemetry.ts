@@ -15,6 +15,10 @@ import {
   MAV_CMD,
   MavResult,
   MoveType,
+  TARGET_SYSTEM_ID,
+  TARGET_COMPONENT_ID,
+  GCS_SYSTEM_ID,
+  GCS_COMPONENT_ID,
   type ConnectionStatus,
   type ConnectOptions,
   type MavMessage
@@ -23,6 +27,7 @@ import {
 const MAV_MODE_FLAG_SAFETY_ARMED = 0x80
 
 export interface StatusLine {
+  seq: number
   ts: number
   severity: number
   text: string
@@ -32,9 +37,12 @@ export interface ParamWriteResult {
   written: string[]
   /** Never acknowledged after every retry — the caller MUST surface these. */
   failed: string[]
+  /** The connection changed; confirmed rows describe the retired session only. */
+  cancelled?: boolean
 }
 
 export interface AckLine {
+  seq: number
   ts: number
   command: number
   result: number
@@ -55,7 +63,7 @@ export interface AckLine {
  * write as confirmed is the failure mode this whole path exists to avoid.
  */
 export type SaveOutcome = {
-  state: 'saved' | 'failed' | 'rejected' | 'assumed' | 'no-reply'
+  state: 'saved' | 'failed' | 'rejected' | 'assumed' | 'no-reply' | 'cancelled'
   detail?: string
 }
 
@@ -88,6 +96,9 @@ let recT0 = 0
 let recLastMode = -1
 let recLastArmed: boolean | null = null
 let recStatusSeen = 0
+let statusSequence = 0
+let ackSequence = 0
+let connectionEpoch = 0
 
 const recElapsed = (): number => (Date.now() - recT0) / 1000
 
@@ -238,7 +249,14 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   paramCount: 0,
 
   ingest: (m) => {
+    const state = get()
+    if (!state.status.connected || m.session !== state.status.session) return
+    if (m.sourceSystem !== TARGET_SYSTEM_ID || m.sourceComponent !== TARGET_COMPONENT_ID) return
     const f = m.fields as Record<string, any>
+    if (m.name === 'COMMAND_ACK') {
+      if (Number(f.targetSystem) && Number(f.targetSystem) !== GCS_SYSTEM_ID) return
+      if (Number(f.targetComponent) && Number(f.targetComponent) !== GCS_COMPONENT_ID) return
+    }
     switch (m.name) {
       case 'HEARTBEAT': {
         set({
@@ -306,14 +324,14 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       }
       case 'STATUSTEXT': {
         const text = String(f.text).replace(/\0/g, '').trim()
-        set({ statusText: [...get().statusText.slice(-199), { ts: m.ts, severity: Number(f.severity), text }] })
+        set({ statusText: [...get().statusText.slice(-199), { seq: ++statusSequence, ts: m.ts, severity: Number(f.severity), text }] })
         break
       }
       case 'COMMAND_ACK': {
         set({
           acks: [
             ...get().acks.slice(-49),
-            { ts: m.ts, command: Number(f.command), result: Number(f.result), progress: Number(f.progress ?? 0) }
+            { seq: ++ackSequence, ts: m.ts, command: Number(f.command), result: Number(f.result), progress: Number(f.progress ?? 0) }
           ]
         })
         break
@@ -358,13 +376,28 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   },
 
   setStatus: (s) => {
-    if (!s.connected) {
-      autoParamsRequested = false // re-arm auto-load for the next connect
-      // Re-arm the version probe AND clear the cached rev. A stale "rev 2" carried
-      // across a reconnect would be a lie the moment a different board is plugged in,
-      // and this readout exists precisely to be trusted before a dive.
+    const previous = get().status
+    if (!s.connected || s.session !== previous.session) {
+      ++connectionEpoch
+      autoParamsRequested = false
       autoVersionRequested = false
-      set({ fwBehaviourRev: -1 })
+      if (paramFlushTimer) clearTimeout(paramFlushTimer)
+      paramFlushTimer = null
+      pendingParams = {}
+      pendingParamCount = 0
+      seenParamIdx.clear()
+      lastParamTs = 0
+      for (const name of Object.keys(paramAckLatest)) delete paramAckLatest[name]
+      inspector.rates = {}
+      inspector.hz = {}
+      inspector.fields = {}
+      set({
+        fwBehaviourRev: -1, lastHeartbeatTs: 0, armed: false,
+        mode: FlightMode.MANUAL, roll: 0, pitch: 0, yaw: 0,
+        rollspeed: 0, pitchspeed: 0, yawspeed: 0, depth: 0,
+        battVolt: 0, battVolt2: 0, battCurr: 0, rpm: new Array(8).fill(0),
+        named: {}, paramValues: {}, paramCount: 0, statusText: [], acks: []
+      })
     }
     set({ status: s })
   },
@@ -386,7 +419,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     recT0 = Date.now()
     recLastMode = -1
     recLastArmed = null
-    recStatusSeen = get().statusText.length   // only log lines from here on
+    recStatusSeen = statusSequence   // only log lines from here on
     set({ recording: true, recCount: 0 })
     recTimer = setInterval(() => {
       const s = get()
@@ -403,10 +436,10 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         if (recLastArmed !== null) recEvents.push({ t: recElapsed(), kind: 'arm', detail: s.armed ? 'ARMED' : 'DISARMED' })
         recLastArmed = s.armed
       }
-      for (let i = recStatusSeen; i < s.statusText.length; i++) {
-        recEvents.push({ t: recElapsed(), kind: 'status', detail: s.statusText[i].text })
+      for (const line of s.statusText) {
+        if (line.seq > recStatusSeen) recEvents.push({ t: recElapsed(), kind: 'status', detail: line.text })
       }
-      recStatusSeen = s.statusText.length
+      recStatusSeen = statusSequence
 
       set({ recCount: recRows.length })
     }, 1000 / REC_HZ)
@@ -481,18 +514,23 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   // "SAVE FAILED - params NOT written"). We wait for the ACK to prove the request landed,
   // then for the STATUSTEXT to learn the result.
   saveParams: async () => {
-    const ackFrom = get().acks.length
-    const textFrom = get().statusText.length
-    void window.bondor.sendCommandLong({ command: MAV_CMD.PREFLIGHT_STORAGE, params: [1] })
+    const epoch = connectionEpoch
+    if (!get().status.connected) return { state: 'cancelled', detail: 'connection is closed' }
+    const ackFrom = ackSequence
+    const textFrom = statusSequence
+    void window.bondor.sendCommandLong({ command: MAV_CMD.PREFLIGHT_STORAGE, params: [1], session: get().status.session })
 
     const deadline = Date.now() + SAVE_TIMEOUT_MS
     let accepted = false
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 60))
 
+      if (epoch !== connectionEpoch || !get().status.connected) {
+        return { state: 'cancelled', detail: 'connection changed before save was confirmed' }
+      }
       if (!accepted) {
         const ack = get()
-          .acks.slice(ackFrom)
+          .acks.filter((a) => a.seq > ackFrom)
           .find((a) => a.command === MAV_CMD.PREFLIGHT_STORAGE)
         if (ack) {
           if (ack.result !== MavResult.ACCEPTED) {
@@ -502,7 +540,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         }
       }
 
-      for (const line of get().statusText.slice(textFrom)) {
+      for (const line of get().statusText.filter((line) => line.seq > textFrom)) {
         if (/SAVE FAILED/i.test(line.text)) return { state: 'failed', detail: line.text }
         if (/params saved to flash/i.test(line.text)) return { state: 'saved' }
       }
@@ -524,6 +562,9 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   // outcome here, so every write is confirmed against the vehicle's PARAM_VALUE echo
   // and anything unconfirmed is resent.
   writeParams: async (entries, onProgress) => {
+    const epoch = connectionEpoch
+    const session = get().status.session
+    const stillCurrent = (): boolean => epoch === connectionEpoch && get().status.connected
     const kind = get().status.kind
     // The LoRa bridge appears as `kind === 'serial'` — it IS a USB serial port — so link
     // kind alone cannot tell a direct board from a radio hop, and the old code paced the
@@ -564,20 +605,26 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
 
     const target = new Map(entries.map((e) => [e.name, e.value]))
     const written = new Set<string>()
+    const cancelled = (): ParamWriteResult => ({
+      written: [...written], failed: [...target.keys()].filter((n) => !written.has(n)), cancelled: true
+    })
+    if (!stillCurrent()) return cancelled()
     let settleMs = linkProfile().settle
 
     for (let pass = 0; pass < MAX_PASSES && written.size < target.size; pass++) {
       const todo = [...target.entries()].filter(([n]) => !written.has(n))
 
       for (let i = 0; i < todo.length; ) {
+        if (!stillCurrent()) return cancelled()
         const p = linkProfile()
         settleMs = p.settle
         for (const [name, value] of todo.slice(i, i + p.perBatch)) {
           delete paramAckLatest[name] // only accept an echo that arrives AFTER this send
-          void window.bondor.sendParamSet({ id: name, value })
+          void window.bondor.sendParamSet({ id: name, value, session })
         }
         i += p.perBatch
         await sleep(p.gap)
+        if (!stillCurrent()) return cancelled()
         // Harvest echoes that have already come back so progress tracks reality.
         for (const [name, value] of todo) {
           const ack = paramAckLatest[name]
@@ -588,6 +635,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
 
       // Let the last batch's echoes land before deciding what to retry.
       await sleep(settleMs)
+      if (!stillCurrent()) return cancelled()
       for (const [name, value] of todo) {
         const ack = paramAckLatest[name]
         if (ack !== undefined && nearlyEqualNum(ack, value)) written.add(name)
@@ -599,6 +647,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     // waiting for a full re-download.
     const confirmed: Record<string, number> = {}
     for (const n of written) confirmed[n] = target.get(n) as number
+    if (!stillCurrent()) return cancelled()
     set({ paramValues: { ...get().paramValues, ...confirmed } })
 
     return {
@@ -629,7 +678,17 @@ export function wireTelemetry(): void {
   if (wired) return
   wired = true
   window.bondor.onMessage((m) => useTelemetry.getState().ingest(m))
-  window.bondor.onStatus((s) => useTelemetry.getState().setStatus(s))
+  let statusEvents = 0
+  window.bondor.onStatus((s) => {
+    ++statusEvents
+    useTelemetry.getState().setStatus(s)
+  })
+  // Reload starts a fresh renderer, but the main-process link may already be open.
+  // An event arriving while this snapshot is in flight always takes precedence.
+  const beforeSnapshot = statusEvents
+  void window.bondor.getStatus().then((s) => {
+    if (statusEvents === beforeSnapshot) useTelemetry.getState().setStatus(s)
+  }).catch(() => { /* no snapshot: keep the disconnected initial state */ })
 
   // Param download gap-filler: if the list request left gaps (dropped frames over a
   // lossy LoRa link) and the stream has stalled, re-request the missing indices. Self-
