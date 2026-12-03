@@ -48,6 +48,12 @@ pio run -t monitor   # 115200
 Wire the SX127x to the C3 exactly as on the control board; the radio settings
 (433 MHz / 250 kHz BW / SF7 / CR 4:5) live in `shared/lora_telem_proto.h` and **must match**.
 
+An offline check of the actual bridge loop is available with
+`python3 tests/bridge/run.py`. It verifies that a newly parsed USB command can
+use the current uplink slot even if the clock advances during parsing. See the
+[test boundary and schedules](tests/bridge/README.md); radio delivery and stop
+response still require hardware measurement.
+
 ## Build — Bondor (desktop)
 
 ```bash
