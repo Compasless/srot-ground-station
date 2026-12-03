@@ -25,11 +25,15 @@ static mavlink_message_t sticks(int16_t x) {
                                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     return msg;
 }
-static void usb(const mavlink_message_t& msg) {
+static void appendUsb(const mavlink_message_t& msg) {
     uint8_t bytes[MAVLINK_MAX_PACKET_LEN];
     const uint16_t len = mavlink_msg_to_send_buffer(bytes, &msg);
-    Serial.inbound.assign(bytes, bytes + len);
+    Serial.inbound.insert(Serial.inbound.end(), bytes, bytes + len);
+}
+static void usb(const mavlink_message_t& msg) {
+    Serial.inbound.clear();
     Serial.offset = 0;
+    appendUsb(msg);
 }
 static void beaconFrame(uint16_t seq, uint16_t ack = 0, uint16_t reply_id = 0,
                         uint8_t offset = 0, uint8_t full_size = 0, const uint8_t* as_bytes = nullptr) {
@@ -92,9 +96,11 @@ int main(int argc, char** argv) {
     } else if (name == "full_disarm") {
         usb(heartbeat());
         beaconFrame(1);
-        for (unsigned i = 0; i < QUEUE_CAPACITY; ++i) queueUplink(param(), millis());
-        assert(s_size == QUEUE_CAPACITY);
-        usb(arm(0));
+        Serial.inbound.clear();
+        Serial.offset = 0;
+        for (unsigned i = 0; i < QUEUE_CAPACITY + 8; ++i) appendUsb(param());
+        appendUsb(arm(0));
+        assert(Serial.inbound.size() > 256 && Serial.inbound.size() <= Serial.rx_capacity);
         advance(100);
         beaconFrame(2);
         auto msg = lastMessage();
