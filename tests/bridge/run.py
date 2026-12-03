@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Execute the actual bridge loop with deterministic serial/radio/clock boundaries."""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--source", type=Path, default=HERE.parents[1])
+args = parser.parse_args()
+root = args.source.resolve()
+
+with tempfile.TemporaryDirectory(prefix="bondor-bridge-") as directory:
+    binary = Path(directory) / "usb_slot"
+    subprocess.run([
+        "g++", "-std=c++17", "-O0", "-g", "-Wno-address-of-packed-member",
+        "-I" + str(HERE / "shim"), "-I" + str(root / "src"),
+        "-I" + str(root / "shared"), "-I" + str(root / "lib/mavlink"),
+        str(HERE / "usb_slot.cpp"), "-o", str(binary),
+    ], check=True)
+    cases = [
+        "new_usb_same_tick", "new_usb_next_tick", "new_usb_across_wrap",
+        "existing_usb_within_window", "existing_usb_at_expiry",
+    ]
+    failed = 0
+    for case in cases:
+        failed += subprocess.run([str(binary), case], check=False).returncode != 0
+    print(f"Bridge slot regressions: {len(cases) - failed} passed, {failed} failed")
+    raise SystemExit(bool(failed))
