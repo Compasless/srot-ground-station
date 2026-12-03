@@ -422,10 +422,11 @@ void setup() {
 }
 
 void loop() {
-  const uint32_t now = millis();
-
   // Drain USB → update pending uplink (no TX here; TX happens in the slot below).
   pollUsbUplink();
+  // The drain records receipt times. Sample after it so a newly received
+  // command cannot look UINT32_MAX milliseconds old at the uplink age gate.
+  const uint32_t now = millis();
 
   // Downlink from the control board. Classify by first byte:
   //   0xC5 = compact telemetry frame → bridge to MAVLink + reply in the TDM slot.
