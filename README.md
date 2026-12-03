@@ -6,9 +6,8 @@ used together:
 1. **Bondor** — the desktop ground-control app (Electron + React + MUI). A QGC-class tool built
    specifically for SROT: teleop, the `SROT_MOVE` console, parameters, calibration, motor test,
    PID tuning + autotune, black-box analysis, and a configurable joystick tab.
-2. **`groundstation-esp32`** — an ESP32-C3 + SX127x that receives the board's **LoRa** black-box
-   telemetry frame and re-emits it as MAVLink over USB, so Bondor connects to it as an ordinary
-   serial link.
+2. **`groundstation-esp32`** — an ESP32-C3 + SX127x that carries commands and telemetry over
+   **LoRa** and presents ordinary MAVLink serial to Bondor over USB.
 
 ![Bondor's Dive page: attitude, heading, depth, both batteries, water temperature, leak, firmware revision, arming and modes, per-thruster RPM, joystick shaping, and the board's own messages](docs/media/bondor-dive.jpg)
 
@@ -48,11 +47,16 @@ pio run -t monitor   # 115200
 Wire the SX127x to the C3 exactly as on the control board; the radio settings
 (433 MHz / 250 kHz BW / SF7 / CR 4:5) live in `shared/lora_telem_proto.h` and **must match**.
 
-An offline check of the actual bridge loop is available with
-`python3 tests/bridge/run.py`. It verifies that a newly parsed USB command can
-use the current uplink slot even if the clock advances during parsing. See the
-[test boundary and schedules](tests/bridge/README.md); radio delivery and stop
-response still require hardware measurement.
+LoRa v2 uses 125 ms slots. Attitude, depth and vehicle state are eligible on every
+slot. Pack voltage and ESC RPM have a 2 Hz slot, while parameter and command
+replies share the other slots. A short radio receipt confirms admission before
+the board sends the MAVLink outcome. The bridge expires queued commands, gives
+DISARM a dedicated slot, reserves airtime for current stick input and heartbeat,
+and drops pending requests after link or USB loss. USB to Bondor remains MAVLink 2.
+
+Run `python3 tests/bridge/run.py` for offline coverage of slot timing, DISARM
+priority, stale commands, heartbeat scheduling and reliable reply fragments.
+The [bridge test notes](tests/bridge/README.md) describe the hardware checks.
 
 ## Build — Bondor (desktop)
 
@@ -72,7 +76,7 @@ Full details, the view-by-view layout and the connection options are in
 | Link | How |
 |---|---|
 | **USB serial** (default) | Pick the board's COM port at 115200. Opens with DTR/RTS de-asserted so it will not reset the ESP32. |
-| **LoRa** | Flash `groundstation-esp32`, then connect Bondor to *its* COM port. Receive-only; the LoRa tab shows RSSI + frame count. |
+| **LoRa** | Flash both ESP32s with the paired LoRa v2 code, then connect Bondor to the ground module's COM port. Use the LoRa tab for telemetry rate, age, deliveries, SNR and command receipt time. |
 | **UDP** | Bind 14550 and auto-learn the vehicle, or set an explicit host:port (e.g. a Pi/BlueOS router). |
 
 ## Keeping in sync with the firmware

@@ -139,6 +139,7 @@ export const inspector: {
 interface TelemetryState {
   status: ConnectionStatus
   lastHeartbeatTs: number
+  loraLastFrameTs: number
   armed: boolean
   mode: number
   roll: number
@@ -228,6 +229,7 @@ function nearlyEqualNum(a: number, b: number): boolean {
 export const useTelemetry = create<TelemetryState>((set, get) => ({
   status: { connected: false },
   lastHeartbeatTs: 0,
+  loraLastFrameTs: 0,
   armed: false,
   mode: FlightMode.MANUAL,
   roll: 0,
@@ -319,7 +321,14 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       }
       case 'NAMED_VALUE_FLOAT': {
         const name = String(f.name).replace(/\0/g, '').trim()
-        if (name) set({ named: { ...get().named, [name]: Number(f.value) } })
+        if (!name) break
+        const value = Number(f.value)
+        const named = { ...state.named, [name]: value }
+        const legacyFrame = name === 'LORA_RX' && state.named.LORA_HZ === undefined &&
+          value > 0 && value !== state.named.LORA_RX
+        const newFrame = name === 'LORA_VALID' || legacyFrame
+        if (name === 'LORA_VALID' && !(value & 16)) delete named.WTEMP
+        set({ named, loraLastFrameTs: newFrame ? m.ts : state.loraLastFrameTs })
         break
       }
       case 'STATUSTEXT': {
@@ -392,7 +401,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       inspector.hz = {}
       inspector.fields = {}
       set({
-        fwBehaviourRev: -1, lastHeartbeatTs: 0, armed: false,
+        fwBehaviourRev: -1, lastHeartbeatTs: 0, loraLastFrameTs: 0, armed: false,
         mode: FlightMode.MANUAL, roll: 0, pitch: 0, yaw: 0,
         rollspeed: 0, pitchspeed: 0, yawspeed: 0, depth: 0,
         battVolt: 0, battVolt2: 0, battCurr: 0, rpm: new Array(8).fill(0),
@@ -663,6 +672,24 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
 }))
 
 // Throttled whole-state snapshot for hot visuals (re-renders at `hz`, not per message).
+export function isLoRa(state: Pick<TelemetryState, 'named'>): boolean {
+  return state.named.LORA_HZ !== undefined || state.named.LORA_RX !== undefined ||
+    state.named.LORA_VALID !== undefined
+}
+
+export function loRaFresh(state: Pick<TelemetryState, 'loraLastFrameTs'>, now = Date.now()): boolean {
+  return state.loraLastFrameTs > 0 && now - state.loraLastFrameTs < 750
+}
+
+export function useLinkClock(): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 200)
+    return () => clearInterval(timer)
+  }, [])
+  return now
+}
+
 export function useThrottledTelemetry(hz = 15): TelemetryState {
   const [snap, setSnap] = useState<TelemetryState>(() => useTelemetry.getState())
   useEffect(() => {

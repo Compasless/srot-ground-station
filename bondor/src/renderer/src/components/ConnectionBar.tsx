@@ -18,22 +18,12 @@ import LinkIcon from '@mui/icons-material/Link'
 import LinkOffIcon from '@mui/icons-material/LinkOff'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import { IconButton, InputAdornment } from '@mui/material'
-import { useTelemetry } from '../store/telemetry'
+import { isLoRa, loRaFresh, useLinkClock, useTelemetry } from '../store/telemetry'
 import {
   FLIGHT_MODE_LABELS,
   type ConnectOptions,
   type SerialPortInfo
 } from '../../../shared/protocol'
-
-function useLinkAlive(): boolean {
-  const lastHb = useTelemetry((s) => s.lastHeartbeatTs)
-  const [alive, setAlive] = useState(false)
-  useEffect(() => {
-    const t = setInterval(() => setAlive(Date.now() - lastHb < 3000), 500)
-    return () => clearInterval(t)
-  }, [lastHb])
-  return alive
-}
 
 export default function ConnectionBar({ title }: { title: string }): JSX.Element {
   const status = useTelemetry((s) => s.status)
@@ -41,7 +31,11 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
   const mode = useTelemetry((s) => s.mode)
   const connect = useTelemetry((s) => s.connect)
   const disconnect = useTelemetry((s) => s.disconnect)
-  const alive = useLinkAlive()
+  const lastHb = useTelemetry((s) => s.lastHeartbeatTs)
+  const radio = useTelemetry(isLoRa)
+  const lastRadio = useTelemetry((s) => s.loraLastFrameTs)
+  const now = useLinkClock()
+  const alive = radio ? loRaFresh({ loraLastFrameTs: lastRadio }, now) : lastHb > 0 && now - lastHb < 3000
 
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<ConnectOptions['kind']>('serial')
@@ -123,7 +117,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
 
-        {connected && (
+        {connected && (!radio || alive) && (
           <>
             <Chip
               size="small"
@@ -139,7 +133,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
           size="small"
           color={alive ? 'success' : connected ? 'warning' : 'default'}
           variant={alive ? 'filled' : 'outlined'}
-          label={alive ? 'Link OK' : connected ? 'No heartbeat' : 'Offline'}
+          label={alive ? 'Link OK' : connected ? (radio ? 'LoRa stale' : 'No heartbeat') : 'Offline'}
         />
 
         {status.error && (
