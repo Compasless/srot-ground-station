@@ -20,8 +20,8 @@ with tempfile.TemporaryDirectory(prefix="bondor-bridge-") as directory:
         str(HERE / "usb_slot.cpp"), "-o", str(binary),
     ], check=True)
     cases = [
-        "new_usb_same_tick", "new_usb_next_tick", "new_usb_across_wrap",
-        "existing_usb_within_window", "existing_usb_at_expiry",
+        "new_usb_next_tick", "new_usb_across_wrap", "no_host", "full_disarm",
+        "recover_discards_arm", "retry_receipt", "latest_sticks", "reply_retry", "no_cached_heartbeat",
     ]
     failed = 0
     for case in cases:

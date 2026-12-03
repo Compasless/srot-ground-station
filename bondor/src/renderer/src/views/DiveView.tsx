@@ -13,7 +13,7 @@ import {
   TextField,
   Typography
 } from '@mui/material'
-import { useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { isLoRa, loRaFresh, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
 import { useGamepad } from '../joystick/useGamepad'
 import AttitudeIndicator from '../components/AttitudeIndicator'
 import HeadingIndicator from '../components/HeadingIndicator'
@@ -100,9 +100,14 @@ export default function DiveView(): JSX.Element {
   const setMode = useTelemetry((s) => s.setMode)
   const reboot = useTelemetry((s) => s.reboot)
   const gp = useGamepad()
+  const now = useLinkClock()
 
   const heading = ((t.yaw * DEG) + 360) % 360
-  const connected = t.status.connected
+  const radio = isLoRa(t)
+  const connected = t.status.connected && (!radio || loRaFresh(t, now))
+  const flags = t.named.LORA_VALID
+  const depthReceived = !radio || (connected && (flags === undefined || !!(flags & 16)))
+  const attitudeReceived = !radio || (connected && (flags === undefined || !!(flags & 32)))
   // 0 is the firmware's documented wildcard, so only a NON-zero mismatch matters.
   const fsSys = t.paramValues['FS_GCS_SYSID']
   const fsComp = t.paramValues['FS_GCS_COMPID']
@@ -141,10 +146,14 @@ export default function DiveView(): JSX.Element {
         <Card>
           <CardContent>
             <Stack direction="row" spacing={3} alignItems="center" flexWrap="wrap" useFlexGap>
-              <AttitudeIndicator roll={t.roll} pitch={t.pitch} size={190} />
-              <HeadingIndicator heading={heading} size={190} />
+              {attitudeReceived ? (
+                <>
+                  <AttitudeIndicator roll={t.roll} pitch={t.pitch} size={190} />
+                  <HeadingIndicator heading={heading} size={190} />
+                </>
+              ) : <Typography color="text.secondary">Attitude unavailable</Typography>}
               <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ flex: 1 }}>
-                <Tile label="Depth" value={t.depth.toFixed(2)} unit="m" />
+                <Tile label="Depth" value={depthReceived ? t.depth.toFixed(2) : '—'} unit="m" />
                 <Tile label="Battery 1" value={t.battVolt.toFixed(1)} unit="V" sub={`${t.battCurr.toFixed(1)} A`} />
                 <Tile label="Battery 2" value={t.battVolt2 > 0 ? t.battVolt2.toFixed(1) : '—'} unit="V" />
                 {/* ABSENCE IS DATA -- do not render a withheld value as 0.
@@ -157,7 +166,7 @@ export default function DiveView(): JSX.Element {
                     theoretical to routine. */}
                 <Tile
                   label="Water"
-                  value={t.named['WTEMP'] !== undefined ? t.named['WTEMP'].toFixed(1) : '—'}
+                  value={depthReceived && t.named.WTEMP !== undefined ? t.named.WTEMP.toFixed(1) : '—'}
                   unit="°C"
                 />
                 {/* Baro peak-to-peak over the board's jitter window (fw rev 5). Published

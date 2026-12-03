@@ -2,71 +2,172 @@
 #include <string>
 #include "groundstation/main.cpp"
 
-static void disarm(bool from_usb) {
-    mavlink_message_t message;
-    mavlink_msg_command_long_pack(255, 190, &message, 1, 1,
-        MAV_CMD_COMPONENT_ARM_DISARM, 0, 0, 0, 0, 0, 0, 0, 0);
-    if (from_usb) {
-        uint8_t bytes[MAVLINK_MAX_PACKET_LEN];
-        const auto length = mavlink_msg_to_send_buffer(bytes, &message);
-        Serial.inbound.assign(bytes, bytes + length);
-    } else {
-        queueUplink(message);
-    }
+static mavlink_message_t arm(float value) {
+    mavlink_message_t msg;
+    mavlink_msg_command_long_pack(255, 190, &msg, 1, 1, MAV_CMD_COMPONENT_ARM_DISARM,
+                                 0, value, 0, 0, 0, 0, 0, 0);
+    return msg;
 }
-
-static void vehicle_frame() {
-    LoraTelem frame{};
-    frame.magic0 = LORA_TELEM_MAGIC0;
-    frame.magic1 = LORA_TELEM_MAGIC1;
-    frame.mode = 19;
-    frame.crc = lora_telem_crc(&frame);
-    const auto bytes = reinterpret_cast<const uint8_t*>(&frame);
-    LoRa.inbound.assign(bytes, bytes + sizeof(frame));
+static mavlink_message_t heartbeat() {
+    mavlink_message_t msg;
+    mavlink_msg_heartbeat_pack(255, 190, &msg, MAV_TYPE_GCS, MAV_AUTOPILOT_INVALID, 0, 0, MAV_STATE_ACTIVE);
+    return msg;
 }
+static mavlink_message_t param() {
+    mavlink_message_t msg;
+    char name[16]{};
+    mavlink_msg_param_request_read_pack(255, 190, &msg, 1, 1, name, 2);
+    return msg;
+}
+static mavlink_message_t sticks(int16_t x) {
+    mavlink_message_t msg;
+    mavlink_msg_manual_control_pack(255, 190, &msg, 1, x, 0, 500, 0, 0,
+                                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    return msg;
+}
+static void usb(const mavlink_message_t& msg) {
+    uint8_t bytes[MAVLINK_MAX_PACKET_LEN];
+    const uint16_t len = mavlink_msg_to_send_buffer(bytes, &msg);
+    Serial.inbound.assign(bytes, bytes + len);
+    Serial.offset = 0;
+}
+static void beaconFrame(uint16_t seq, uint16_t ack = 0, uint16_t reply_id = 0,
+                        uint8_t offset = 0, uint8_t full_size = 0, const uint8_t* as_bytes = nullptr) {
+    LoraTelem t{};
+    t.magic0 = LORA_TELEM_MAGIC0;
+    t.magic1 = LORA_TELEM_MAGIC1;
+    t.boot_id = 42;
+    t.peer_id = s_peer;
+    t.seq = seq;
+    t.mode = 19;
+    t.uplink_ack = ack;
+    t.reply_id = reply_id;
+    t.reply_offset = offset;
+    t.reply_size = full_size;
+    t.slot_budget_ms = LORA_SLOT_MS;
+    t.crc = lora_telem_crc(&t);
+    const auto bytes = reinterpret_cast<const uint8_t*>(&t);
+    LoRa.inbound.assign(bytes, bytes + sizeof(t));
+    if (reply_id) LoRa.inbound.insert(LoRa.inbound.end(), as_bytes, as_bytes + min(
+        static_cast<int>(LORA_REPLY_CHUNK), full_size - offset));
+    LoRa.offset = 0;
+    SPI.irq = 0x40;
+    for (int n = 0; n < 6; ++n) loop();
+}
+static LoraUplink lastHeader() {
+    assert(!LoRa.transmitted.empty());
+    LoraUplink header;
+    memcpy(&header, LoRa.transmitted.back().data(), sizeof(header));
+    assert(header.magic == LORA_UPLINK_MAGIC);
+    return header;
+}
+static mavlink_message_t lastMessage() {
+    mavlink_message_t msg{};
+    mavlink_status_t status;
+    bool decoded = false;
+    const auto& bytes = LoRa.transmitted.back();
+    for (size_t i = sizeof(LoraUplink); i < bytes.size(); ++i)
+        decoded |= mavlink_parse_char(MAVLINK_COMM_0, bytes[i], &msg, &status);
+    assert(decoded);
+    return msg;
+}
+static void advance(uint32_t ms) { host_millis += ms; }
 
 int main(int argc, char** argv) {
     assert(argc == 2);
     const std::string name(argv[1]);
-    bool expect_uplink = true;
-    if (name == "new_usb_same_tick") {
-        host_millis = 100;
-        disarm(true);
-    } else if (name == "new_usb_next_tick") {
-        host_millis = 100;
-        Serial.tick_on_first_read = 1;
-        disarm(true);
-    } else if (name == "new_usb_across_wrap") {
-        host_millis = UINT32_MAX;
+    setup();
+    host_millis = 100;
+    if (name == "new_usb_next_tick" || name == "new_usb_across_wrap") {
+        if (name == "new_usb_across_wrap") host_millis = UINT32_MAX;
         Serial.tick_on_first_read = 2;
-        disarm(true);
-    } else if (name == "existing_usb_within_window") {
-        host_millis = 2099;
-        s_last_usb_ms = 100;
-        disarm(false);
-    } else if (name == "existing_usb_at_expiry") {
-        host_millis = 2100;
-        s_last_usb_ms = 100;
-        disarm(false);
-        expect_uplink = false;
+        usb(arm(0));
+        beaconFrame(1);
+        assert(lastHeader().slot == 1 && lastHeader().transaction);
+        const auto msg = lastMessage();
+        assert(mavlink_msg_command_long_get_param1(&msg) == 0);
+    } else if (name == "no_host") {
+        beaconFrame(1);
+        assert(LoRa.transmitted.empty());
+    } else if (name == "full_disarm") {
+        usb(heartbeat());
+        beaconFrame(1);
+        for (unsigned i = 0; i < QUEUE_CAPACITY; ++i) queueUplink(param(), millis());
+        assert(s_size == QUEUE_CAPACITY);
+        usb(arm(0));
+        advance(100);
+        beaconFrame(2);
+        auto msg = lastMessage();
+        assert(lastHeader().transaction && isDisarm(msg) && s_size == 0);
+    } else if (name == "recover_discards_arm") {
+        usb(heartbeat());
+        beaconFrame(1);
+        queueUplink(arm(1), millis());
+        advance(6000);
+        usb(heartbeat());
+        beaconFrame(10);
+        assert(!lastHeader().transaction && lastMessage().msgid == MAVLINK_MSG_ID_HEARTBEAT);
+    } else if (name == "retry_receipt") {
+        usb(heartbeat());
+        beaconFrame(1);
+        queueUplink(param(), millis());
+        advance(100);
+        beaconFrame(2);
+        const uint16_t transaction = lastHeader().transaction;
+        assert(transaction != 0);
+        advance(100);
+        beaconFrame(3);
+        assert(lastHeader().transaction == transaction);
+        advance(100);
+        beaconFrame(4, transaction);
+        assert(lastHeader().transaction == 0 && s_ack_valid);
+    } else if (name == "latest_sticks") {
+        usb(heartbeat());
+        beaconFrame(1);
+        queueUplink(param(), millis());
+        queueUplink(sticks(100), millis());
+        queueUplink(sticks(200), millis());
+        advance(100);
+        beaconFrame(3);
+        auto msg = lastMessage();
+        assert(msg.msgid == MAVLINK_MSG_ID_MANUAL_CONTROL);
+        assert(mavlink_msg_manual_control_get_x(&msg) == 200);
+        bool heartbeat_seen = false;
+        for (int i = 0; i < 6; ++i) {
+            advance(125);
+            queueUplink(sticks(300), millis());
+            beaconFrame(4+i);
+            if (LoRa.transmitted.back().size() > sizeof(LoraUplink))
+                heartbeat_seen |= lastMessage().msgid == MAVLINK_MSG_ID_HEARTBEAT;
+        }
+        assert(heartbeat_seen);
+    } else if (name == "reply_retry") {
+        usb(heartbeat());
+        beaconFrame(1);
+        uint8_t bytes[50]{};
+        advance(100);
+        beaconFrame(2, 0, 5, 0, sizeof(bytes), bytes);
+        assert(lastHeader().reply_ack == 5 && s_reply_offset == LORA_REPLY_CHUNK);
+        advance(100);
+        beaconFrame(3, 0, 5, 0, sizeof(bytes), bytes);
+        assert(lastHeader().reply_ack == 5 && s_reply_offset == LORA_REPLY_CHUNK);
+        advance(100);
+        beaconFrame(4, 0, 6, LORA_REPLY_CHUNK, sizeof(bytes), bytes + LORA_REPLY_CHUNK);
+        assert(lastHeader().reply_ack == 6 && s_reply_offset == sizeof(bytes));
+    } else if (name == "no_cached_heartbeat") {
+        usb(heartbeat());
+        beaconFrame(1);
+        Serial.outbound.clear();
+        advance(600);
+        for (int i = 0; i < 8; ++i) loop();
+        mavlink_message_t msg{};
+        mavlink_status_t status{};
+        assert(!s_live);
+        for (auto byte : Serial.outbound)
+            if (mavlink_parse_char(MAVLINK_COMM_0, byte, &msg, &status))
+                assert(msg.msgid != MAVLINK_MSG_ID_HEARTBEAT);
     } else {
         return 2;
     }
-    vehicle_frame();
-    loop();
-    bool valid = LoRa.transmitted.size() == (expect_uplink ? 1u : 0u);
-    if (valid && expect_uplink) {
-        mavlink_message_t received{};
-        mavlink_status_t status{};
-        bool decoded = false;
-        for (uint8_t byte : LoRa.transmitted[0])
-            decoded = mavlink_parse_char(MAVLINK_COMM_0, byte, &received, &status) || decoded;
-        valid = decoded && received.msgid == MAVLINK_MSG_ID_COMMAND_LONG &&
-            mavlink_msg_command_long_get_command(&received) == MAV_CMD_COMPONENT_ARM_DISARM &&
-            mavlink_msg_command_long_get_param1(&received) == 0.0f;
-    }
-    printf("%s: %s (uplinks=%zu, usb_receipt=%lu, now=%lu)\n", name.c_str(),
-        valid ? "PASS" : "FAIL", LoRa.transmitted.size(),
-        static_cast<unsigned long>(s_last_usb_ms), static_cast<unsigned long>(millis()));
-    return valid ? 0 : 1;
+    printf("%s: PASS\n", name.c_str());
 }

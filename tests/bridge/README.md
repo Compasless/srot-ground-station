@@ -1,35 +1,19 @@
-# Bridge loop regression
+# Ground-module slot tests
 
-Run from the repository root with Python 3 and a C++17 `g++` compiler:
+Run `python tests/bridge/run.py` with Python 3 and a C++17 `g++` compiler. The
+fixture runs the production bridge loop with simulated clock, USB, SPI and radio
+and decodes the actual bytes sent to the other end.
 
-```sh
-python3 tests/bridge/run.py
-python3 tests/bridge/run.py --source /path/to/older/checkout
-```
+The cases cover a USB receipt in the slot and across clock wrap, startup without
+a host, DISARM with a full queue, command expiry across an outage, retry until
+receipt with the same transaction ID, fresh stick and heartbeat scheduling,
+duplicate reply fragments, and the absence of cached vehicle heartbeats on loss.
+The fixture measures software behavior. Measure over-the-air delivery and timing
+on the paired hardware.
 
-The fixture includes the selected checkout's complete production
-`src/groundstation/main.cpp` and vendored MAVLink implementation. The boundaries
-replace the Arduino clock, USB bytes, GPIO, SPI and radio in memory. It parses a
-real encoded USB DISARM, receives a CRC-valid compact vehicle frame, executes
-`loop()`, then decodes the actual bytes handed to the radio transmit boundary.
-
-The five schedules cover a receipt in the original millisecond, a receipt one
-millisecond later, that same ordering across unsigned clock wrap, the final
-millisecond inside the existing two-second USB window, and expiry exactly at
-that window. Each schedule starts a separate process with fresh globals.
-
-On the previous loop, the two advancing-clock schedules transmit no uplink:
-the loop captures `now` before USB handling captures `s_last_usb_ms`, and the
-unsigned age underflows. Sampling the decision clock after USB handling keeps
-a newly parsed command eligible for the current radio slot.
-
-This checks software ordering, packet encoding and the unchanged USB-age policy.
-It does not measure ESP32-C3 latency, radio delivery, physical stop response or
-the effect of blocking USB writes. Command queue expiry and DISARM priority
-remain tracked separately in issue #7.
-
-The `bridge-slots` pull-request workflow runs these five schedules and compiles
-`groundstation-esp32` with PlatformIO 6.2.0. It records the checked commit/tree,
-resolved packages, raw logs and image hashes, verifies that the radio
-implementation was linked, and retains ELF/BIN/map artifacts. It never flashes
-and does not build or launch the separate Electron application.
+On the bench, keep the vehicle disarmed and connect Bondor to the ground module
+over USB. Check the baseline rates with the **LoRa** tab, then repeat during a
+full parameter download. The 125 ms schedule targets 8 Hz. Compare missing
+slots with the vehicle scheduler counter. Observe recovery after restarting the
+vehicle and verify a read-only request receives both a radio receipt and its
+MAVLink response. Queue saturation and stale ARM are covered in simulation.

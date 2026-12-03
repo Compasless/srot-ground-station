@@ -1,19 +1,14 @@
-import { Box, Alert, Card, CardContent, Chip, Stack, Typography } from '@mui/material'
-import { useTelemetry } from '../store/telemetry'
+import { Alert, Card, CardContent, Chip, Stack, Typography } from '@mui/material'
+import { isLoRa, loRaFresh, useLinkClock, useThrottledTelemetry } from '../store/telemetry'
 
 function Stat({ label, value, unit }: { label: string; value: string; unit?: string }): JSX.Element {
   return (
-    <Card sx={{ flex: 1, minWidth: 130 }}>
+    <Card sx={{ flex: 1, minWidth: 135 }}>
       <CardContent>
-        <Typography variant="caption" color="text.secondary">
-          {label}
-        </Typography>
+        <Typography variant="caption" color="text.secondary">{label}</Typography>
         <Typography variant="h5" sx={{ fontWeight: 700 }}>
-          {value}
-          {unit && (
-            <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 0.5 }}>
-              {unit}
-            </Typography>
+          {value}{unit && value !== '—' && (
+            <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>{unit}</Typography>
           )}
         </Typography>
       </CardContent>
@@ -22,59 +17,41 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
 }
 
 export default function LoraView(): JSX.Element {
-  const named = useTelemetry((s) => s.named)
-  const rssi = named['LORA_RSSI']
-  const rxCount = named['LORA_RX']
-  const active = rssi !== undefined
+  const state = useThrottledTelemetry(5)
+  const now = useLinkClock()
+  const detected = isLoRa(state)
+  const live = detected && loRaFresh(state, now)
+  const value = (name: string, decimals = 0, hideNegative = false): string => {
+    const n = state.named[name]
+    return Number.isFinite(n) && (!hideNegative || n >= 0) ? n.toFixed(decimals) : '—'
+  }
+  const fresh = (name: string, decimals = 0, hideNegative = false): string =>
+    live ? value(name, decimals, hideNegative) : '—'
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 760 }}>
-      <Alert severity="info" variant="outlined">
-        LoRa telemetry is a <b>black-box downlink</b>. The ground-station ESP32 (env{' '}
-        <code>groundstation-esp32</code>) receives the compact SROT frame and re-emits it as MAVLink
-        over USB — so you just <b>Connect → USB</b> to the ground-station's port and every page
-        (Fly, Analyze, Inspector) populates normally. This is receive-only; command uplink still goes
-        over UDP/USB to the vehicle.
-      </Alert>
-
-      <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
-        <Stat label="Link" value={active ? 'Receiving' : '—'} />
-        <Stat label="RSSI" value={rssi !== undefined ? rssi.toFixed(0) : '—'} unit="dBm" />
-        <Stat label="Frames" value={rxCount !== undefined ? rxCount.toFixed(0) : '—'} />
+    <Stack spacing={2} sx={{ maxWidth: 780 }}>
+      <Stack direction="row" spacing={1} alignItems="center">
+        <Typography variant="h6">LoRa link</Typography>
+        <Chip size="small" color={live ? 'success' : detected ? 'warning' : 'default'}
+          label={live ? 'Receiving' : detected ? 'Telemetry stale' : 'Bridge unavailable'} />
       </Stack>
-
-      <Alert severity="info" variant="outlined">
-        <b>Uplink diagnostics</b> — click <b>Arm</b> a few times and watch these count up. They trace
-        a command's path: <code>USB&nbsp;RX</code> = the ground station received it from Bondor →
-        <code>UP&nbsp;TX</code> = it forwarded it over LoRa → <code>UL&nbsp;RX</code> = the control
-        board handled it. The first one that stays at 0 is where the link breaks.
-      </Alert>
-      <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
-        <Stat label="USB RX (GS ← Bondor)" value={named['USB_RX'] !== undefined ? named['USB_RX'].toFixed(0) : '—'} />
-        <Stat label="UP TX (GS → LoRa)" value={named['UP_TX'] !== undefined ? named['UP_TX'].toFixed(0) : '—'} />
-        <Stat label="UL RX (board handled)" value={named['UL_RX'] !== undefined ? named['UL_RX'].toFixed(0) : '—'} />
+      {detected && !live && <Alert severity="warning">Current vehicle state is unknown.</Alert>}
+      {!detected && <Alert severity="info">Connect Bondor to the ground module’s USB port.</Alert>}
+      <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+        <Stat label="Telemetry rate" value={fresh('LORA_HZ', 1)} unit="Hz" />
+        <Stat label="Last telemetry" value={state.loraLastFrameTs ? String(Math.max(0, now - state.loraLastFrameTs)) : '—'} unit="ms ago" />
+        <Stat label="Downlink delivery" value={fresh('LORA_DLQ', 0, true)} unit="%" />
+        <Stat label="Uplink delivery" value={fresh('LORA_ULQ', 0, true)} unit="%" />
+        <Stat label="Downlink RSSI" value={fresh('LORA_RSSI')} unit="dBm" />
+        <Stat label="Downlink SNR" value={fresh('LORA_SNR', 1)} unit="dB" />
+        <Stat label="Uplink SNR" value={fresh('LORA_USNR', 1)} unit="dB" />
+        <Stat label="Last command receipt" value={fresh('LORA_RTT', 0, true)} unit="ms" />
+        <Stat label="Received beacons" value={value('LORA_RX')} />
+        <Stat label="Missed slots (last second)" value={fresh('LORA_MISS')} />
+        <Stat label="Vehicle scheduler skips" value={value('LORA_SKIP')} />
+        <Stat label="Stick updates received" value={value('LORA_STK')} />
+        <Stat label="Dropped uplink requests" value={value('UL_DROP')} />
       </Stack>
-
-      <Card>
-        <CardContent>
-          <Stack direction="row" spacing={1.5} alignItems="center">
-            <Typography variant="subtitle2" color="text.secondary">
-              Status
-            </Typography>
-            <Chip
-              size="small"
-              color={active ? 'success' : 'default'}
-              variant={active ? 'filled' : 'outlined'}
-              label={active ? 'Ground station streaming' : 'No LoRa telemetry seen'}
-            />
-          </Stack>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            The control board transmits attitude, depth, battery, per-thruster RPM, and leak/kill/mode
-            flags at ~4 Hz. Flash the ground receiver with{' '}
-            <code>pio run -e groundstation-esp32 -t upload</code>.
-          </Typography>
-        </CardContent>
-      </Card>
     </Stack>
   )
 }
