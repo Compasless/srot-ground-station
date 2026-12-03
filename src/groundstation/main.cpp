@@ -423,6 +423,9 @@ static void diagnostics(uint32_t now) {
 }
 
 void setup() {
+  // USB arrives in bursts. The native CDC default of 256 bytes can lose a
+  // DISARM at the tail before it ever reaches the reserved command slot.
+  Serial.setRxBufferSize(2048);
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
   pinMode(PIN_LED, OUTPUT);

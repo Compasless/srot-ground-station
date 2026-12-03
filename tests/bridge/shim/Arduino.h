@@ -20,8 +20,10 @@ struct HostSerial {
     std::vector<uint8_t> inbound;
     std::vector<uint8_t> outbound;
     size_t offset = 0;
+    size_t rx_capacity = 256;
     uint32_t tick_on_first_read = 0;
     void begin(unsigned) {}
+    void setRxBufferSize(size_t capacity) { rx_capacity = capacity; }
     void setTxTimeoutMs(unsigned) {}
     int availableForWrite() { return 64; }
     int available() { return static_cast<int>(inbound.size() - offset); }
