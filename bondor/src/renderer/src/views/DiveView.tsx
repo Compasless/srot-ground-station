@@ -30,7 +30,9 @@ import {
 
 const DEG = 180 / Math.PI
 
-function Tile({ label, value, unit, sub, warn }: { label: string; value: string; unit?: string; sub?: string; warn?: boolean }): JSX.Element {
+function Tile({ label, value, unit, sub, warn, reserveCaption }: {
+  label: string; value: string; unit?: string; sub?: string; warn?: boolean; reserveCaption?: boolean
+}): JSX.Element {
   return (
     <Card sx={{ flex: 1, minWidth: 96 }}>
       <CardContent sx={{ py: 1.2, '&:last-child': { pb: 1.2 } }}>
@@ -45,8 +47,8 @@ function Tile({ label, value, unit, sub, warn }: { label: string; value: string;
             </Typography>
           )}
         </Typography>
-        {sub && (
-          <Typography variant="caption" color="text.secondary">
+        {(sub || reserveCaption) && (
+          <Typography component="div" variant="caption" color="text.secondary" sx={{ minHeight: '1.4em' }}>
             {sub}
           </Typography>
         )}
@@ -102,36 +104,26 @@ export default function DiveView(): JSX.Element {
   const gp = useGamepad()
   const now = useLinkClock()
 
-  const heading = ((t.yaw * DEG) + 360) % 360
   const radio = isLoRa(t)
   const connected = t.status.connected && (!radio || loRaFresh(t, now))
+  const measurementsLive = connected && (radio || (t.lastHeartbeatTs > 0 && now - t.lastHeartbeatTs < 3000))
   const flags = t.named.LORA_VALID
-  const depthReceived = !radio || (connected && (flags === undefined || !!(flags & 16)))
-  const attitudeReceived = !radio || (connected && (flags === undefined || !!(flags & 32)))
-  // 0 is the firmware's documented wildcard, so only a NON-zero mismatch matters.
-  const fsSys = t.paramValues['FS_GCS_SYSID']
-  const fsComp = t.paramValues['FS_GCS_COMPID']
-  const fsEnabled = (t.paramValues['FS_GCS_ENABLE'] ?? 0) > 0
-  // COMP_SEEN (firmware, NAMED_VALUE_FLOAT): has the configured companion actually been
-  // heard since boot? The board's companionLost() only arms once it has --
-  //     if (!s_companion_seen) return false;   // never seen => cannot be lost
-  // -- so on a freshly-booted board with only Bondor connected, arming is completely safe.
-  //
-  // Without this the warning fired on EVERY session, because the mismatch it tested for
-  // (fsComp 191 != our 190) is true by default and says nothing about whether arming will
-  // actually trip. That taught the operator to click "widen the failsafe" by reflex on a
-  // board where nothing was wrong, which is the opposite of what a safety prompt should do.
-  //
-  // undefined = the board predates COMP_SEEN. Fall back to warning, since on those builds we
-  // genuinely cannot tell -- an unnecessary warning beats a missed one.
-  const compSeen = useTelemetry((s) => s.named['COMP_SEEN'])
-  const companionHasAppeared = compSeen === undefined ? true : compSeen > 0.5
+  const { attitude, depth, water, power, aux, leak } = t.lastKnown
+  const isCurrent = (sample: { ts: number } | undefined): boolean =>
+    measurementsLive && !!sample && sample.ts >= t.sessionStartedAt && now - sample.ts < 2500
+  const attitudeLive = isCurrent(attitude) && (flags === undefined || !!(flags & 32))
+  const depthLive = isCurrent(depth) && (flags === undefined || !!(flags & 16))
+  const waterLive = isCurrent(water) && (flags === undefined || !!(flags & 16))
+  const heldLabel = (sample: { ts: number } | undefined, live: boolean): string | undefined =>
+    sample && !live ? 'Last known' : undefined
 
+  const fsSys = t.paramValues.FS_GCS_SYSID
+  const fsComp = t.paramValues.FS_GCS_COMPID
+  const fsEnabled = (t.paramValues.FS_GCS_ENABLE ?? 0) > 0
+  const compSeen = t.named.COMP_SEEN
   const companionMismatch =
-    fsEnabled &&
-    fsSys !== undefined &&
-    fsComp !== undefined &&
-    companionHasAppeared &&
+    connected && fsEnabled && fsSys !== undefined && fsComp !== undefined &&
+    (compSeen === undefined || compSeen > 0.5) &&
     ((fsSys !== 0 && fsSys !== GCS_SYSTEM_ID) || (fsComp !== 0 && fsComp !== GCS_COMPONENT_ID))
   // Bench mode is ON when the compid is wildcarded, i.e. any GCS -- including us --
   // satisfies the companion failsafe.
@@ -146,29 +138,26 @@ export default function DiveView(): JSX.Element {
         <Card>
           <CardContent>
             <Stack direction="row" spacing={3} alignItems="center" flexWrap="wrap" useFlexGap>
-              {attitudeReceived ? (
-                <>
-                  <AttitudeIndicator roll={t.roll} pitch={t.pitch} size={190} />
-                  <HeadingIndicator heading={heading} size={190} />
-                </>
-              ) : <Typography color="text.secondary">Attitude unavailable</Typography>}
+              <Stack spacing={0.5} sx={{ minWidth: 190 }}>
+                {attitude ? (
+                  <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap sx={{ opacity: attitudeLive ? 1 : 0.6 }}>
+                    <AttitudeIndicator roll={attitude.roll} pitch={attitude.pitch} size={190} />
+                    <HeadingIndicator heading={(attitude.yaw * DEG + 360) % 360} size={190} />
+                  </Stack>
+                ) : <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 190, width: 190 }}>
+                  <Typography color="text.secondary">Attitude unavailable</Typography>
+                </Box>}
+                <Typography variant="caption" color="text.secondary" sx={{ minHeight: '1.4em' }}>
+                  {attitude && !attitudeLive && 'Last known attitude and heading'}
+                </Typography>
+              </Stack>
               <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ flex: 1 }}>
-                <Tile label="Depth" value={depthReceived ? t.depth.toFixed(2) : '—'} unit="m" />
-                <Tile label="Battery 1" value={t.battVolt.toFixed(1)} unit="V" sub={`${t.battCurr.toFixed(1)} A`} />
-                <Tile label="Battery 2" value={t.battVolt2 > 0 ? t.battVolt2.toFixed(1) : '—'} unit="V" />
-                {/* ABSENCE IS DATA -- do not render a withheld value as 0.
-                    From fw rev 3 the board SUPPRESSES WTEMP (and SCALED_PRESSURE2)
-                    when the barometer is unhealthy or stale, rather than publishing a
-                    number it cannot stand behind. `?? 0` turned that deliberate silence
-                    into a confident "0.0 °C" -- re-creating on this screen exactly the
-                    bug the firmware suppression was written to fix. Rev 5's baro jitter
-                    gate makes the suppression far more likely to fire, so this went from
-                    theoretical to routine. */}
-                <Tile
-                  label="Water"
-                  value={depthReceived && t.named.WTEMP !== undefined ? t.named.WTEMP.toFixed(1) : '—'}
-                  unit="°C"
-                />
+                <Tile reserveCaption label="Depth" value={depth ? depth.value.toFixed(2) : '—'} unit="m" sub={heldLabel(depth, depthLive)} />
+                <Tile reserveCaption label="Battery 1" value={power ? power.voltage.toFixed(1) : '—'} unit="V"
+                  sub={heldLabel(power, isCurrent(power)) ?? (power && power.current >= 0 ? `${power.current.toFixed(1)} A` : undefined)} />
+                <Tile reserveCaption label="Battery 2" value={aux ? aux.value.toFixed(1) : '—'} unit="V"
+                  sub={heldLabel(aux, isCurrent(aux))} />
+                <Tile reserveCaption label="Water" value={water ? water.value.toFixed(1) : '—'} unit="°C" sub={heldLabel(water, waterLive)} />
                 {/* Baro peak-to-peak over the board's jitter window (fw rev 5). Published
                     UNGATED precisely so it can explain why Water/Depth just went to '—':
                     over ~15 mbar the board declares the barometer unhealthy and refuses
@@ -181,7 +170,8 @@ export default function DiveView(): JSX.Element {
                   unit="mbar"
                   warn={(t.named['BARO_P2P'] ?? 0) > 15}
                 />
-                <Tile label="Leak" value={t.named['LEAK'] ? 'LEAK' : 'dry'} warn={!!t.named['LEAK']} />
+                <Tile reserveCaption label="Leak" value={leak ? (leak.value ? 'LEAK' : 'dry') : '—'}
+                  sub={heldLabel(leak, isCurrent(leak))} warn={!!leak?.value} />
                 {/* Firmware behaviour revision. Below FW_BEHAVIOUR_REV_REQUIRED, MOVE_STOP
                     coasts -- stop and abort apply ZERO braking thrust -- and duburi_ws has
                     removed the host-side brake that used to cover it. Warn on the tile so
@@ -221,16 +211,10 @@ export default function DiveView(): JSX.Element {
                 motors on its own". */}
             {companionMismatch && (
               <Alert severity="warning" sx={{ mb: 1.5 }}>
-                <b>duburi_ws has connected since the last reboot — arming from Bondor alone
-                will SURFACE the vehicle.</b> This board&apos;s
-                companion failsafe is scoped to {fsSys}/{fsComp}; Bondor is {GCS_SYSTEM_ID}/
-                {GCS_COMPONENT_ID}, so Bondor&apos;s heartbeat does not satisfy it. If
-                duburi_ws has connected since the last board reboot, arming trips
-                &quot;companion lost&quot; after ~5 s and the board switches to SURFACE and
-                drives the vertical thrusters. Configure and calibrate here freely — just
-                do not ARM unless duburi_ws is also running, the board has been
-                power-cycled (which clears this — the failsafe cannot fire until the
-                companion has been seen), or you enable bench mode below.
+                <b>{compSeen === undefined ? 'Companion heartbeat status unavailable.' : 'Companion seen since startup.'}</b>{' '}
+                The failsafe expects {fsSys}/{fsComp}. Bondor sends {GCS_SYSTEM_ID}/{GCS_COMPONENT_ID}.
+                If the board has seen the configured companion and later loses it while armed,
+                it can enter SURFACE and drive the vertical thrusters. Confirm the companion link before arming.
                 <Box sx={{ mt: 1 }}>
                   <Button
                     size="small"

@@ -136,10 +136,23 @@ export const inspector: {
   fields: Record<string, MavMessage['fields']>
 } = { rates: {}, hz: {}, fields: {} }
 
+interface LastKnownTelemetry {
+  attitude?: { roll: number; pitch: number; yaw: number; ts: number }
+  depth?: { value: number; ts: number }
+  water?: { value: number; ts: number }
+  power?: { voltage: number; current: number; ts: number }
+  aux?: { value: number; ts: number }
+  leak?: { value: boolean; ts: number }
+  radioTs?: number
+  radio: Record<string, number>
+}
+
 interface TelemetryState {
   status: ConnectionStatus
   lastHeartbeatTs: number
   loraLastFrameTs: number
+  sessionStartedAt: number
+  lastKnown: LastKnownTelemetry
   armed: boolean
   mode: number
   roll: number
@@ -213,6 +226,8 @@ let autoVersionRequested = false
 // we can re-request the missing ones when the stream stalls.
 const seenParamIdx = new Set<number>()
 let lastParamTs = 0
+let nextLoRaGapReadAt = 0
+let loRaGapCursor = 0
 // Latest PARAM_VALUE echo per name — the acknowledgement channel for writeParams().
 const paramAckLatest: Record<string, number> = {}
 
@@ -230,6 +245,8 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   status: { connected: false },
   lastHeartbeatTs: 0,
   loraLastFrameTs: 0,
+  sessionStartedAt: 0,
+  lastKnown: { radio: {} },
   armed: false,
   mode: FlightMode.MANUAL,
   roll: 0,
@@ -287,10 +304,13 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'ATTITUDE': {
+        const roll = Number(f.roll)
+        const pitch = Number(f.pitch)
+        const yaw = Number(f.yaw)
+        if (![roll, pitch, yaw].every(Number.isFinite)) break
         set({
-          roll: Number(f.roll),
-          pitch: Number(f.pitch),
-          yaw: Number(f.yaw),
+          roll, pitch, yaw,
+          lastKnown: { ...state.lastKnown, attitude: { roll, pitch, yaw, ts: m.ts } },
           rollspeed: Number(f.rollspeed),
           pitchspeed: Number(f.pitchspeed),
           yawspeed: Number(f.yawspeed)
@@ -298,17 +318,34 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'VFR_HUD': {
-        set({ depth: -Number(f.alt) }) // depth reported via alt (− below surface)
+        const depth = -Number(f.alt) // the wire uses negative altitude below the surface
+        if (Number.isFinite(depth)) {
+          set({ depth, lastKnown: { ...state.lastKnown, depth: { value: depth, ts: m.ts } } })
+        }
         break
       }
       case 'SYS_STATUS': {
-        set({ battVolt: Number(f.voltageBattery) / 1000, battCurr: Number(f.currentBattery) / 100 })
+        const voltage = Number(f.voltageBattery) / 1000
+        const current = Number(f.currentBattery) / 100
+        set({ battVolt: voltage, battCurr: current })
+        if (Number.isFinite(voltage) && voltage > 0 && voltage < 65.535) {
+          set({ lastKnown: { ...state.lastKnown, power: { voltage, current, ts: m.ts } } })
+        }
         break
       }
       case 'BATTERY_STATUS': {
         const id = Number(f.id) || 0
         const v = Array.isArray(f.voltages) ? Number(f.voltages[0]) : 0
-        if (v > 0 && v < 65535) set(id === 1 ? { battVolt2: v / 1000 } : { battVolt: v / 1000 })
+        if (v > 0 && v < 65535) {
+          const value = v / 1000
+          if (id === 1) {
+            set({ battVolt2: value, lastKnown: { ...state.lastKnown, aux: { value, ts: m.ts } } })
+          } else {
+            set({ battVolt: value, lastKnown: {
+              ...state.lastKnown, power: { voltage: value, current: state.battCurr, ts: m.ts }
+            } })
+          }
+        }
         break
       }
       case 'ESC_STATUS': {
@@ -328,7 +365,25 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
           value > 0 && value !== state.named.LORA_RX
         const newFrame = name === 'LORA_VALID' || legacyFrame
         if (name === 'LORA_VALID' && !(value & 16)) delete named.WTEMP
-        set({ named, loraLastFrameTs: newFrame ? m.ts : state.loraLastFrameTs })
+        const loraLastFrameTs = newFrame ? m.ts : state.loraLastFrameTs
+        let lastKnown = state.lastKnown
+        if (newFrame) {
+          lastKnown = { ...lastKnown, radioTs: m.ts, radio: state.loraLastFrameTs ? lastKnown.radio : {} }
+        }
+        if (Number.isFinite(value)) {
+          if (name === 'WTEMP' && value > -128) {
+            lastKnown = { ...lastKnown, water: { value, ts: m.ts } }
+          } else if (name === 'LEAK') {
+            lastKnown = { ...lastKnown, leak: { value: value !== 0, ts: m.ts } }
+          } else if ((name.startsWith('LORA_') || ['USB_RX', 'UP_TX', 'UL_RX', 'UL_DROP'].includes(name)) &&
+                     ((state.loraLastFrameTs > 0 && m.ts - state.loraLastFrameTs < 500) || legacyFrame)) {
+            // The bridge reports zero rate/quality during a gap. Keep the last received sample.
+            if (!((name === 'LORA_HZ' || name === 'LORA_DLQ') && value === 0)) {
+              lastKnown = { ...lastKnown, radio: { ...lastKnown.radio, [name]: value } }
+            }
+          }
+        }
+        set({ named, loraLastFrameTs, lastKnown })
         break
       }
       case 'STATUSTEXT': {
@@ -396,16 +451,19 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       pendingParamCount = 0
       seenParamIdx.clear()
       lastParamTs = 0
+      nextLoRaGapReadAt = 0
+      loRaGapCursor = 0
       for (const name of Object.keys(paramAckLatest)) delete paramAckLatest[name]
       inspector.rates = {}
       inspector.hz = {}
       inspector.fields = {}
       set({
-        fwBehaviourRev: -1, lastHeartbeatTs: 0, loraLastFrameTs: 0, armed: false,
+        fwBehaviourRev: -1, lastHeartbeatTs: 0, loraLastFrameTs: 0,
+        sessionStartedAt: Date.now(), armed: false,
         mode: FlightMode.MANUAL, roll: 0, pitch: 0, yaw: 0,
         rollspeed: 0, pitchspeed: 0, yawspeed: 0, depth: 0,
         battVolt: 0, battVolt2: 0, battCurr: 0, rpm: new Array(8).fill(0),
-        named: {}, paramValues: {}, paramCount: 0, statusText: [], acks: []
+        named: {}, paramValues: {}, paramCount: 0, statusText: s.connected ? [] : get().statusText, acks: []
       })
     }
     set({ status: s })
@@ -671,7 +729,6 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     void window.bondor.sendCommandLong({ command: MAV_CMD.DO_SET_SERVO, params: [channel1Based, us] })
 }))
 
-// Throttled whole-state snapshot for hot visuals (re-renders at `hz`, not per message).
 export function isLoRa(state: Pick<TelemetryState, 'named'>): boolean {
   return state.named.LORA_HZ !== undefined || state.named.LORA_RX !== undefined ||
     state.named.LORA_VALID !== undefined
@@ -679,6 +736,16 @@ export function isLoRa(state: Pick<TelemetryState, 'named'>): boolean {
 
 export function loRaFresh(state: Pick<TelemetryState, 'loraLastFrameTs'>, now = Date.now()): boolean {
   return state.loraLastFrameTs > 0 && now - state.loraLastFrameTs < 750
+}
+
+export function loRaLinkStatus(connected: boolean, lastFrameTs: number, now: number):
+  'offline' | 'waiting' | 'receiving' | 'delayed' | 'stale' {
+  if (!connected) return 'offline'
+  if (!lastFrameTs) return 'waiting'
+  const age = now - lastFrameTs
+  if (age >= 3000) return 'stale'
+  if (age >= 1500) return 'delayed'
+  return 'receiving'
 }
 
 export function useLinkClock(): number {
@@ -690,6 +757,7 @@ export function useLinkClock(): number {
   return now
 }
 
+// Throttled snapshots keep high-rate telemetry from driving every render.
 export function useThrottledTelemetry(hz = 15): TelemetryState {
   const [snap, setSnap] = useState<TelemetryState>(() => useTelemetry.getState())
   useEffect(() => {
@@ -725,7 +793,22 @@ export function wireTelemetry(): void {
     if (!s.status.connected) return
     const count = s.paramCount
     if (count <= 0 || seenParamIdx.size >= count) return // idle or complete
-    if (Date.now() - lastParamTs < 1200) return // still actively arriving — wait
+    const now = Date.now()
+    if (now - lastParamTs < 1200) return // the stream is still making progress
+    if (isLoRa(s)) {
+      // A burst of eight retries can fill the bridge before the next replies arrive.
+      // Give each read time to complete and rotate past missing or unavailable indexes.
+      if (!loRaFresh(s, now) || now < nextLoRaGapReadAt) return
+      for (let offset = 0; offset < count; offset++) {
+        const index = (loRaGapCursor + offset) % count
+        if (seenParamIdx.has(index)) continue
+        loRaGapCursor = (index + 1) % count
+        nextLoRaGapReadAt = now + 2700
+        void window.bondor.requestParamReadIndex(index)
+        return
+      }
+      return
+    }
     let sent = 0
     for (let i = 0; i < count && sent < 8; i++) {
       if (!seenParamIdx.has(i)) {

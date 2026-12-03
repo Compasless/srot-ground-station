@@ -18,7 +18,7 @@ import LinkIcon from '@mui/icons-material/Link'
 import LinkOffIcon from '@mui/icons-material/LinkOff'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import { IconButton, InputAdornment } from '@mui/material'
-import { isLoRa, loRaFresh, useLinkClock, useTelemetry } from '../store/telemetry'
+import { isLoRa, loRaFresh, loRaLinkStatus, useLinkClock, useTelemetry } from '../store/telemetry'
 import {
   FLIGHT_MODE_LABELS,
   type ConnectOptions,
@@ -35,7 +35,11 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
   const radio = useTelemetry(isLoRa)
   const lastRadio = useTelemetry((s) => s.loraLastFrameTs)
   const now = useLinkClock()
+  const radioStatus = loRaLinkStatus(status.connected, lastRadio, now)
   const alive = radio ? loRaFresh({ loraLastFrameTs: lastRadio }, now) : lastHb > 0 && now - lastHb < 3000
+  const radioLabel = { receiving: 'Link OK', delayed: 'LoRa delayed', stale: 'LoRa stale', waiting: 'Waiting for LoRa', offline: 'Offline' }
+  const linkLabel = radio ? radioLabel[radioStatus] : alive ? 'Link OK' : status.connected ? 'No heartbeat' : 'Offline'
+  const linkHealthy = radio ? radioStatus === 'receiving' : alive
 
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<ConnectOptions['kind']>('serial')
@@ -129,11 +133,14 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
           </>
         )}
 
+        {connected && radio && !alive && lastRadio > 0 && (
+          <Chip size="small" variant="outlined" label="Vehicle state unknown" />
+        )}
         <Chip
           size="small"
-          color={alive ? 'success' : connected ? 'warning' : 'default'}
-          variant={alive ? 'filled' : 'outlined'}
-          label={alive ? 'Link OK' : connected ? (radio ? 'LoRa stale' : 'No heartbeat') : 'Offline'}
+          color={linkHealthy ? 'success' : connected && (!radio || radioStatus === 'stale') ? 'warning' : 'default'}
+          variant={linkHealthy ? 'filled' : 'outlined'}
+          label={linkLabel}
         />
 
         {status.error && (
