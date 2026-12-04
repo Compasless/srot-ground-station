@@ -15,7 +15,7 @@ inline void pinMode(int, int) {}
 inline void digitalWrite(int, int) {}
 
 struct HostSerial {
-    std::vector<uint8_t> inbound;
+    std::vector<uint8_t> inbound, outbound;
     size_t offset = 0;
     uint32_t tick_on_first_read = 0;
     void begin(unsigned) {}
@@ -24,6 +24,9 @@ struct HostSerial {
         if (!offset) host_millis += tick_on_first_read;
         return inbound[offset++];
     }
-    size_t write(const uint8_t*, size_t count) { return count; }
+    size_t write(const uint8_t* data, size_t count) {
+        outbound.insert(outbound.end(), data, data + count);
+        return count;
+    }
 };
 inline HostSerial Serial;

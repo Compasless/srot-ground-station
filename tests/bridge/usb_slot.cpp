@@ -28,6 +28,19 @@ static void vehicle_frame() {
 int main(int argc, char** argv) {
     assert(argc == 2);
     const std::string name(argv[1]);
+    if (name == "distance_capability") {
+        host_millis = 100;
+        mavlink_message_t capability{};
+        static constexpr char capability_name[10] = "DIST_CAP";
+        mavlink_msg_named_value_float_pack(1, 1, &capability, host_millis, capability_name, 1.0f);
+        uint8_t bytes[MAVLINK_MAX_PACKET_LEN];
+        const auto length = mavlink_msg_to_send_buffer(bytes, &capability);
+        LoRa.inbound.assign(bytes, bytes + length);
+        loop();
+        const bool relayed = Serial.outbound == LoRa.inbound && s_last_frame_ms == 0;
+        printf("%s: %s\n", name.c_str(), relayed ? "PASS" : "FAIL");
+        return relayed ? 0 : 1;
+    }
     bool expect_uplink = true;
     if (name == "new_usb_same_tick") {
         host_millis = 100;

@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix="bondor-bridge-") as directory:
     ], check=True)
     cases = [
         "new_usb_same_tick", "new_usb_next_tick", "new_usb_across_wrap",
-        "existing_usb_within_window", "existing_usb_at_expiry",
+        "existing_usb_within_window", "existing_usb_at_expiry", "distance_capability",
     ]
     failed = 0
     for case in cases:
