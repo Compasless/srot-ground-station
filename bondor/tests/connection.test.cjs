@@ -62,13 +62,14 @@ test('vehicle ACKs addressed to the companion are not Bondor command feedback', 
   const { links, messages } = fixture(t)
   for (const [sysid, compid] of [[255,191], [253,190], [255,190], [0,0]]) {
     const ack = new common.CommandAck()
-    ack.command = 31000; ack.result = 0; ack.progress = 100
+    ack.command = 31000; ack.result = 4; ack.resultParam2 = 1
     ack.targetSystem = sysid; ack.targetComponent = compid
     links[0].cb.onData(await bytes(ack))
   }
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(messages.length, 2)
   assert.deepEqual(messages.map(m => m.fields.targetComponent), [190, 0])
+  assert.deepEqual(messages.map(m => m.fields.resultParam2), [1, 1])
 })
 
 test('ESC_STATUS remains decodable with the registry-derived CRC table', async t => {
