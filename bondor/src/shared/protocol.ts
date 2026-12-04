@@ -57,7 +57,8 @@ export enum MoveType {
   STOP = 6,
   HOLD = 7,
   STYLE = 8,
-  ARC = 9
+  ARC = 9,
+  DIST = 10
 }
 
 // MAVLink command ids Bondor sends.
@@ -102,7 +103,8 @@ export enum MavResult {
 // SROT_MOVE failure details in COMMAND_ACK.result_param2.
 export enum MoveFailureDetail {
   TIMED_OUT = 1,
-  NOT_STARTED = 2
+  NOT_STARTED = 2,
+  VELOCITY_LOST = 3
 }
 
 // ---- IPC payloads -----------------------------------------------------------
