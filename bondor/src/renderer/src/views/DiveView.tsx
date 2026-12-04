@@ -172,11 +172,7 @@ export default function DiveView(): JSX.Element {
                 />
                 <Tile reserveCaption label="Leak" value={leak ? (leak.value ? 'LEAK' : 'dry') : '—'}
                   sub={heldLabel(leak, isCurrent(leak))} warn={!!leak?.value} />
-                {/* Firmware behaviour revision. Below FW_BEHAVIOUR_REV_REQUIRED, MOVE_STOP
-                    coasts -- stop and abort apply ZERO braking thrust -- and duburi_ws has
-                    removed the host-side brake that used to cover it. Warn on the tile so
-                    it is impossible to miss on the pre-dive screen. -1 = the board has not
-                    answered our AUTOPILOT_VERSION probe yet. */}
+                {/* Warn when the reported firmware is below Mongla's arming floor. */}
                 <Tile
                   label="Firmware"
                   value={t.fwBehaviourRev < 0 ? '—' : `rev ${t.fwBehaviourRev}`}
@@ -184,8 +180,8 @@ export default function DiveView(): JSX.Element {
                     t.fwBehaviourRev < 0
                       ? 'no reply'
                       : t.fwBehaviourRev < FW_BEHAVIOUR_REV_REQUIRED
-                        ? 'STOP COASTS'
-                        : 'brakes on stop'
+                        ? `Mongla requires rev ${FW_BEHAVIOUR_REV_REQUIRED}`
+                        : 'meets Mongla minimum'
                   }
                   warn={t.fwBehaviourRev >= 0 && t.fwBehaviourRev < FW_BEHAVIOUR_REV_REQUIRED}
                 />

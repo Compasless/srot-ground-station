@@ -47,6 +47,7 @@ export interface AckLine {
   command: number
   result: number
   progress: number
+  resultParam2: number
 }
 
 /**
@@ -395,7 +396,10 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         set({
           acks: [
             ...get().acks.slice(-49),
-            { seq: ++ackSequence, ts: m.ts, command: Number(f.command), result: Number(f.result), progress: Number(f.progress ?? 0) }
+            {
+              seq: ++ackSequence, ts: m.ts, command: Number(f.command), result: Number(f.result),
+              progress: Number(f.progress ?? 0), resultParam2: Number(f.resultParam2 ?? 0)
+            }
           ]
         })
         break
