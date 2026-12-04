@@ -224,8 +224,9 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
                     </MenuItem>
                   ))}
                 </TextField>
-                <TextField select label="Baud" value={baud} onChange={(e) => setBaud(e.target.value)}>
-                  {['115200', '57600', '230400', '921600'].map((b) => (
+                <TextField select label="Baud" value={baud} onChange={(e) => setBaud(e.target.value)}
+                  helperText="Use 1000000 only for the SROT 1 Mbaud direct USB build. Use 115200 for the LoRa bridge.">
+                  {['115200', '57600', '230400', '921600', '1000000'].map((b) => (
                     <MenuItem key={b} value={b}>
                       {b}
                     </MenuItem>
