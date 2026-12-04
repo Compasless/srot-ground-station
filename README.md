@@ -71,7 +71,7 @@ Full details, the view-by-view layout and the connection options are in
 
 | Link | How |
 |---|---|
-| **USB serial** (default) | Pick the board's COM port at 115200. Opens with DTR/RTS de-asserted so it will not reset the ESP32. |
+| **USB serial** (default) | Pick the board's COM port at 115200. Select 1000000 only when directly connected to SROT firmware built with `esp32-usb-1m`. The USB-to-LoRa bridge uses 115200. Opens with DTR/RTS de-asserted so it will not reset the ESP32. |
 | **LoRa** | Flash `groundstation-esp32`, then connect Bondor to *its* COM port. Receive-only; the LoRa tab shows RSSI + frame count. |
 | **UDP** | Bind 14550 and auto-learn the vehicle, or set an explicit host:port (e.g. a Pi/BlueOS router). |
 
