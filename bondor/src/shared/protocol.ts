@@ -91,7 +91,14 @@ export enum MavResult {
   DENIED = 2,
   UNSUPPORTED = 3,
   FAILED = 4,
-  IN_PROGRESS = 5
+  IN_PROGRESS = 5,
+  CANCELLED = 6
+}
+
+// SROT_MOVE failure details in COMMAND_ACK.result_param2.
+export enum MoveFailureDetail {
+  TIMED_OUT = 1,
+  NOT_STARTED = 2
 }
 
 // ---- IPC payloads -----------------------------------------------------------

@@ -11,7 +11,7 @@ import {
   Typography
 } from '@mui/material'
 import { useTelemetry } from '../store/telemetry'
-import { MoveType, MAV_CMD, MavResult, FlightMode } from '../../../shared/protocol'
+import { MoveType, MAV_CMD, MavResult, MoveFailureDetail, FlightMode } from '../../../shared/protocol'
 
 const MOVES = [
   { v: MoveType.FORWARD, l: 'Forward', primary: 'duration s', speed: true },
@@ -31,8 +31,14 @@ const RESULT_LABEL: Record<number, string> = {
   [MavResult.IN_PROGRESS]: 'IN PROGRESS',
   [MavResult.DENIED]: 'DENIED',
   [MavResult.FAILED]: 'FAILED',
+  [MavResult.CANCELLED]: 'CANCELLED',
   [MavResult.TEMPORARILY_REJECTED]: 'REJECTED',
   [MavResult.UNSUPPORTED]: 'UNSUPPORTED'
+}
+
+const FAILURE_LABEL: Partial<Record<number, string>> = {
+  [MoveFailureDetail.TIMED_OUT]: 'TIMED OUT',
+  [MoveFailureDetail.NOT_STARTED]: 'DID NOT START'
 }
 
 export default function ModesView(): JSX.Element {
@@ -68,8 +74,8 @@ export default function ModesView(): JSX.Element {
             SROT Move console
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            High-level, on-board-braked moves (AUTO mode). Duration × speed → constant distance; the
-            board brakes. Turn takes a yaw rate + relative/absolute heading.
+            The board executes and brakes timed moves in AUTO. Turn takes a yaw rate and a relative
+            or absolute heading.
           </Typography>
           <Stack spacing={2}>
             <TextField select label="Move" value={type} onChange={(e) => setType(Number(e.target.value))}>
@@ -142,7 +148,7 @@ export default function ModesView(): JSX.Element {
                 <Chip
                   size="small"
                   color={a.result === MavResult.ACCEPTED ? 'success' : a.result === MavResult.IN_PROGRESS ? 'info' : 'error'}
-                  label={RESULT_LABEL[a.result] ?? a.result}
+                  label={(a.result === MavResult.FAILED ? FAILURE_LABEL[a.resultParam2] : undefined) ?? RESULT_LABEL[a.result] ?? a.result}
                 />
                 <Typography variant="body2">{a.progress}%</Typography>
                 <Typography variant="caption" color="text.secondary">
