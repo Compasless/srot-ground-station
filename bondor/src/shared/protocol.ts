@@ -60,15 +60,11 @@ export enum MoveType {
   ARC = 9
 }
 
-// MAVLink command ids Bondor sends.
-// SROT_FW_BEHAVIOUR_REV the rest of the stack assumes (firmware include/config.h,
-// mirrored in duburi_ws srot_protocol.FW_BEHAVIOUR_REV_REQUIRED). Below this, MOVE_STOP
-// COASTS: it applies zero braking thrust. duburi_ws deleted its host-side reverse-leg
-// brake once the board started braking on its own, and refuses to arm under this number.
-// Bondor cannot refuse anything -- it is the pilot's console, not an autonomy gate -- but
-// it MUST show the operator what is in the hull before the vehicle goes in the water.
-export const FW_BEHAVIOUR_REV_REQUIRED = 2
+// The firmware behavior revision Mongla requires before arming.
+// Keep this in sync with mongla_control/fc/srot_protocol.py.
+export const FW_BEHAVIOUR_REV_REQUIRED = 15
 
+// MAVLink command IDs Bondor sends.
 export const MAV_CMD = {
   COMPONENT_ARM_DISARM: 400,
   DO_SET_MODE: 176,
