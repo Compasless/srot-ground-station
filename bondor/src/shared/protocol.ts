@@ -171,6 +171,7 @@ export interface CommandLongArgs {
 }
 
 export interface ManualControlArgs {
+  session?: number
   x: number // forward  −1000..1000
   y: number // lateral  −1000..1000
   z: number // throttle/heave 0..1000 (500 neutral)

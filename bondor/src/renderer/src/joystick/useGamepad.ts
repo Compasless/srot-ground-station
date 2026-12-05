@@ -11,6 +11,7 @@
 // =============================================================================
 
 import { useEffect, useState } from 'react'
+import { isLoRa, loRaFresh, useTelemetry } from '../store/telemetry'
 
 const DEADZONE = 0.08
 const SEND_HZ = 25
@@ -45,6 +46,7 @@ const EMPTY: PadLive = {
 
 let live: PadLive = EMPTY
 let enabled = false
+let enabledSession: number | undefined
 let timer: ReturnType<typeof setInterval> | null = null
 const subs = new Set<() => void>()
 
@@ -52,9 +54,25 @@ function notify(): void {
   subs.forEach((f) => f())
 }
 
+function stopControl(sendNeutral: boolean): void {
+  if (!enabled) return
+  enabled = false
+  const link = useTelemetry.getState()
+  if (sendNeutral && link.status.connected && link.status.session === enabledSession &&
+      (!isLoRa(link) || loRaFresh(link))) {
+    void window.bondor.sendManualControl({ ...EMPTY.cmd, session: enabledSession })
+  }
+  enabledSession = undefined
+  notify()
+}
+
 function tick(): void {
+  const link = useTelemetry.getState()
+  if (enabled && (!link.status.connected || link.status.session !== enabledSession ||
+      (isLoRa(link) && !loRaFresh(link)))) stopControl(false)
   const pad = navigator.getGamepads().find(Boolean)
   if (!pad) {
+    stopControl(true)
     if (live.connected) {
       live = EMPTY
       notify()
@@ -86,7 +104,7 @@ function tick(): void {
 
   live = { connected: true, name: pad.id, buttons: pressed, values, axes: [...ax], cmd }
   notify()
-  if (enabled) void window.bondor.sendManualControl(cmd)
+  if (enabled) void window.bondor.sendManualControl({ ...cmd, session: enabledSession })
 }
 
 function start(): void {
@@ -114,7 +132,11 @@ export function usePad(hz = 15): PadLive & { enabled: boolean; setEnabled: (v: b
     ...live,
     enabled,
     setEnabled: (v: boolean) => {
-      enabled = v
+      if (!v) { stopControl(true); return }
+      const link = useTelemetry.getState()
+      if (!link.status.connected || !live.connected || (isLoRa(link) && !loRaFresh(link))) return
+      enabled = true
+      enabledSession = link.status.session
       notify()
     }
   }
