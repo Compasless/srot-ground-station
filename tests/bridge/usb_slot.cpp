@@ -2,10 +2,10 @@
 #include <string>
 #include "groundstation/main.cpp"
 
-static mavlink_message_t arm(float value) {
+static mavlink_message_t arm(float value, float force = 0) {
     mavlink_message_t msg;
     mavlink_msg_command_long_pack(255, 190, &msg, 1, 1, MAV_CMD_COMPONENT_ARM_DISARM,
-                                 0, value, 0, 0, 0, 0, 0, 0);
+                                 0, value, force, 0, 0, 0, 0, 0);
     return msg;
 }
 static mavlink_message_t heartbeat() {
@@ -36,10 +36,10 @@ static void usb(const mavlink_message_t& msg) {
     appendUsb(msg);
 }
 static void beaconFrame(uint16_t seq, uint16_t ack = 0, uint16_t reply_id = 0,
-                        uint8_t offset = 0, uint8_t full_size = 0, const uint8_t* as_bytes = nullptr) {
+                        uint8_t offset = 0, uint8_t full_size = 0, const uint8_t* as_bytes = nullptr, bool legacy = false) {
     LoraTelem t{};
     t.magic0 = LORA_TELEM_MAGIC0;
-    t.magic1 = LORA_TELEM_MAGIC1;
+    t.magic1 = legacy ? 0x53 : LORA_TELEM_MAGIC1;
     t.boot_id = 42;
     t.peer_id = s_peer;
     t.seq = seq;
@@ -93,6 +93,12 @@ int main(int argc, char** argv) {
     } else if (name == "no_host") {
         beaconFrame(1);
         assert(LoRa.transmitted.empty());
+    } else if (name == "wrong_radio_version") {
+        usb(heartbeat());
+        beaconFrame(1, 0, 0, 0, 0, nullptr, true);
+        assert(!s_live && LoRa.transmitted.empty());
+        beaconFrame(2);
+        assert(s_live && lastHeader().slot == 2);
     } else if (name == "full_disarm") {
         usb(heartbeat());
         beaconFrame(1);
@@ -104,7 +110,15 @@ int main(int argc, char** argv) {
         advance(100);
         beaconFrame(2);
         auto msg = lastMessage();
-        assert(lastHeader().transaction && isDisarm(msg) && s_size == 0);
+        assert(lastHeader().transaction && is_lora_disarm(msg, SYS_ID) && s_size == 0);
+    } else if (name == "malformed_disarm") {
+        usb(heartbeat());
+        beaconFrame(1);
+        queueUplink(param(), millis());
+        queueUplink(arm(0, NAN), millis());
+        assert(!s_disarm.valid && s_size == 2);
+        queueUplink(arm(0), millis());
+        assert(s_disarm.valid && s_size == 0);
     } else if (name == "recover_discards_arm") {
         usb(heartbeat());
         beaconFrame(1);
