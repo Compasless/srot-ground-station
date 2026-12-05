@@ -6,6 +6,7 @@
 #include <esp_system.h>
 #include <ardupilotmega/mavlink.h>
 #include "lora_telem_proto.h"
+#include "lora_disarm.h"
 
 static constexpr int PIN_SCK = 4, PIN_MISO = 5, PIN_MOSI = 6;
 static constexpr int PIN_SS = 7, PIN_RST = 3, PIN_DIO0 = 10, PIN_LED = 8;
@@ -104,22 +105,6 @@ static void resetSession() {
   s_usb_tail = s_usb_head;
 }
 
-static uint16_t commandId(const mavlink_message_t& msg) {
-  if (msg.msgid == MAVLINK_MSG_ID_COMMAND_LONG) return mavlink_msg_command_long_get_command(&msg);
-  if (msg.msgid == MAVLINK_MSG_ID_COMMAND_INT) return mavlink_msg_command_int_get_command(&msg);
-  return 0;
-}
-
-static bool isDisarm(const mavlink_message_t& msg) {
-  if (commandId(msg) != MAV_CMD_COMPONENT_ARM_DISARM) return false;
-  const bool long_command = msg.msgid == MAVLINK_MSG_ID_COMMAND_LONG;
-  const uint8_t target = long_command ? mavlink_msg_command_long_get_target_system(&msg)
-                                      : mavlink_msg_command_int_get_target_system(&msg);
-  const float arm = long_command
-    ? mavlink_msg_command_long_get_param1(&msg) : mavlink_msg_command_int_get_param1(&msg);
-  return (!target || target == SYS_ID) && arm == 0.0f;
-}
-
 static bool isParameter(const mavlink_message_t& msg) {
   return msg.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_LIST || msg.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ ||
          msg.msgid == MAVLINK_MSG_ID_PARAM_SET;
@@ -139,7 +124,7 @@ static void expire(Request& request, uint32_t now) {
 
 static void queueUplink(const mavlink_message_t& msg, uint32_t now) {
   if (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT) return;
-  if (isDisarm(msg)) {
+  if (is_lora_disarm(msg, SYS_ID)) {
     // Reserve a separate slot and discard older pending intent before sending it.
     s_head = s_size = 0;
     s_pending.valid = s_sticks.valid = false;

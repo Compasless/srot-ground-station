@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory(prefix="bondor-bridge-") as directory:
     cases = [
         "new_usb_next_tick", "new_usb_across_wrap", "no_host", "full_disarm",
         "recover_discards_arm", "retry_receipt", "latest_sticks", "reply_retry", "no_cached_heartbeat",
+        "malformed_disarm", "wrong_radio_version",
     ]
     failed = 0
     for case in cases:
