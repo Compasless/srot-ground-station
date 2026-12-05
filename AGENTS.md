@@ -15,8 +15,8 @@ Two independent products in one repo:
 | **`groundstation-esp32`** — LoRa↔MAVLink bridge firmware | `src/groundstation/` | PlatformIO, ESP32-C3 |
 
 Bondor connects to the vehicle either **directly over USB serial** or **over UDP** (behind an
-external MAVLink router); the ESP32-C3 bridges a 433 MHz LoRa link and re-synthesises MAVLink
-from a compact 41-byte telemetry frame.
+external MAVLink router). The ESP32-C3 bridges the 433 MHz LoRa v2 link and re-synthesises
+vehicle telemetry as MAVLink for Bondor.
 
 ## Where it sits
 
@@ -36,7 +36,7 @@ piloting.
 holds the vehicle's port, Bondor cannot open it, and vice versa. To run both simultaneously
 you need either an external MAVLink router (Bondor then connects as UDP) or the LoRa link.
 
-⚠️ **The LoRa bridge synthesises its own GCS heartbeat** (255/190) as slot filler. It does
+⚠️ **The LoRa bridge synthesises its own GCS heartbeat** (255/190) while the USB host is fresh. It does
 not satisfy the default companion identity 255/191. If `FS_GCS_COMPID` is wildcarded to 0,
 that heartbeat can satisfy the failsafe even if the companion has died. Read back the
 identity parameters before treating "no failsafe fired" as evidence the companion is alive.
@@ -83,10 +83,10 @@ which is how every per-thruster RPM packet was dropped while the vehicle was rep
 correctly. The fix in `connection.ts` derives `MAGIC_NUMBERS` from the same `REGISTRY` used to
 decode — do not undo it, and suspect it first whenever a message "never arrives".
 
-**LoRa is a 4 Hz TDM slot, not a pipe.** One uplink packet per received downlink; the queue is
-24 deep and **discards silently** when full; ARM and mode changes are sent 3× for loss
-tolerance and therefore consume 3 slots each; joystick input is last-wins and dropped after
-300 ms. Do not add anything chatty to the uplink without accounting for what it displaces.
+**LoRa uses 125 ms half-duplex slots.** Match `shared/lora_telem_proto.h` on both radios.
+DISARM has a dedicated entry, current joystick input replaces old samples, and queued
+commands expire or clear with the session. A transaction retry reuses its ID until its
+radio receipt arrives. The terminal MAVLink ACK still reports the vehicle result.
 
 **Parameter writes are acknowledged, not fire-and-forget.** `PARAM_SET` has no ACK, so the
 batched writer confirms against the `PARAM_VALUE` echo with a *relative* epsilon (values
@@ -98,9 +98,6 @@ discards all tuning. The documented flow is Export → flash → Import → powe
 
 **Momentary params are not restorable:** `ATUNE`, `MAG_ALIGN`, `SYS_PARAM_VER`. Writing them
 *triggers* something. Keep them excluded from import.
-
-**Docs vs code:** the READMEs claim LoRa is receive-only; **the firmware shipped bidirectional
-TDM uplink** and `LoraView` renders the uplink trace. Code is ground truth — fix the prose.
 
 ---
 
@@ -115,8 +112,8 @@ When that lands, Bondor should:
   `NAMED_VALUE_FLOAT`s, so an operator can see whether the board currently has a usable target
   and how stale it is. This is the single most useful diagnostic during a vision task.
 - **Expose the `VIS_*` parameters** for live tuning, like the existing PID groups.
-- **NOT relay `LANDING_TARGET` over LoRa.** At ~74 B and 20–30 Hz it is ~1.9 kB/s against a
-  ~4 Hz slot budget — it would displace commands and achieve nothing, since the vision loop
+- **NOT relay `LANDING_TARGET` over LoRa.** At ~74 B and 20–30 Hz it is ~1.9 kB/s against an
+  8 Hz slot budget — it would displace commands and achieve nothing, since the vision loop
   only makes sense on the direct link anyway.
 
 No change is required until the firmware side exists.
