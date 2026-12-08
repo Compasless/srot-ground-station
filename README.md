@@ -17,9 +17,13 @@ Part of the **SROT** control-board suite:
 
 | Repo | What it is |
 |---|---|
-| [srot-control-board](https://github.com/RakibulIslam1/srot-control-board) | ESP32 flight controller + RP2350 thruster co-processor |
+| [srot-control-board](https://github.com/Compasless/srot-control-board) | Hengla ESP32 flight controller + RP2350 thruster co-processor |
 | **srot-ground-station** *(this repo)* | Bondor desktop GCS + ESP32-C3 LoRa bridge |
-| [srot-esc-flasher](https://github.com/RakibulIslam1/srot-esc-flasher) | BLHeli 4-way interface — flash Bluejay onto the ESCs |
+| [srot_power_subsystem](https://github.com/Compasless/srot_power_subsystem) | Local magnetic thruster power cut and calibrated ESP-NOW battery sender |
+| [srot-esc-flasher](https://github.com/Compasless/srot-esc-flasher) | BLHeli 4-way bench programming interface |
+| [srot-esc-firmware](https://github.com/Compasless/srot-esc-firmware) | ESC firmware source and supported hardware targets |
+| [srot-esc-configurator](https://github.com/Compasless/srot-esc-configurator) | Browser ESC configuration/programming UI |
+| [mongla_ws](https://github.com/fh1m/mongla_ws) | Independent ROS 2 companion, missions and perception |
 
 ---
 
@@ -81,6 +85,16 @@ Full details, the view-by-view layout and the connection options are in
 
 ## Keeping in sync with the firmware
 
+The [power subsystem](https://github.com/Compasless/srot_power_subsystem)
+feeds calibrated thruster-pack volts and kill state to Hengla over ESP-NOW.
+Bondor receives Hengla's MAVLink: Battery 1 is electronics, Battery 2 is
+the thruster pack (`BATTERY_STATUS` id 1). On LoRa, the bridge reconstructs
+Battery 2 from `LoraSlow.aux_mv` and `KILL` from `LT_FLAG_KILL`; it does not
+receive the C3's ESP-NOW broadcast itself. A cached scalar `KILL=0` alone
+does not prove live power. The local Hall/MOSFET cut works independently of
+Bondor or ROS. The [stack integration guide](https://github.com/Compasless/srot_power_subsystem/blob/main/docs/INTEGRATION.md)
+covers the source mapping, battery calibration and live acceptance checks.
+
 Three copies of the same contract exist, by design (no submodules):
 
 | Copy | Lives in | Notes |
@@ -92,4 +106,4 @@ Three copies of the same contract exist, by design (no submodules):
 `srot-control-board` is the source of truth for all three — it is the transmitter.
 
 The wire contract itself (every message, rate, unit and failsafe) is documented in
-[srot-control-board / JETSON_COMMS.md](https://github.com/RakibulIslam1/srot-control-board/blob/main/JETSON_COMMS.md).
+[srot-control-board / COMPANION_COMMS.md](https://github.com/Compasless/srot-control-board/blob/main/COMPANION_COMMS.md).
