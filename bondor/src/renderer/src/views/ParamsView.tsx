@@ -119,9 +119,8 @@ export default function ParamsView(): JSX.Element {
     setPending(null)
     setResult({ ok: res.written.length, failed: res.failed, cancelled: res.cancelled })
     if (res.cancelled) return
-    // params::set() persists each write immediately, so this is belt-and-braces — but
-    // it also covers the deferred calibration flush for any CAL_* rows. Surface its
-    // outcome too: an import that wrote every row but failed to flush is still a loss.
+    // Confirm persistence separately from live echoes, including armed queued writes
+    // and the calibration namespace used by CAL_* rows.
     setSaveOutcome(await saveParams())
   }
 
@@ -179,7 +178,7 @@ export default function ParamsView(): JSX.Element {
           severity={
             saveOutcome.state === 'saved'
               ? 'success'
-              : saveOutcome.state === 'assumed'
+              : saveOutcome.state === 'assumed' || saveOutcome.state === 'queued'
                 ? 'info'
                 : 'error'
           }
@@ -187,6 +186,8 @@ export default function ParamsView(): JSX.Element {
           sx={{ mb: 2 }}
         >
           {saveOutcome.state === 'saved' && 'Saved — the vehicle confirmed the write to flash.'}
+          {saveOutcome.state === 'queued' &&
+            'The vehicle queued the save request until disarm. Check the status log for flash-save confirmation before powering off.'}
           {saveOutcome.state === 'failed' &&
             `NOT saved. The vehicle reported the write failed — your changes will be gone at the next boot. ${saveOutcome.detail ?? ''}`}
           {saveOutcome.state === 'rejected' &&
