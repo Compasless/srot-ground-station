@@ -1,4 +1,5 @@
 #include <cassert>
+#include <algorithm>
 #include <string>
 #include "groundstation/main.cpp"
 
@@ -82,7 +83,23 @@ int main(int argc, char** argv) {
     const std::string name(argv[1]);
     setup();
     host_millis = 100;
-    if (name == "new_usb_next_tick" || name == "new_usb_across_wrap") {
+    if (name == "distance_capability") {
+        usb(heartbeat());
+        beaconFrame(1);
+        Serial.outbound.clear();
+        mavlink_message_t capability{};
+        static constexpr char capability_name[10] = "DIST_CAP";
+        mavlink_msg_named_value_float_pack(1, 1, &capability, host_millis, capability_name, 1.0f);
+        uint8_t bytes[MAVLINK_MAX_PACKET_LEN];
+        const auto length = mavlink_msg_to_send_buffer(bytes, &capability);
+        static_assert(LORA_REPLY_CHUNK >= 28, "DIST_CAP must fit this test's single reply");
+        assert(length <= LORA_REPLY_CHUNK);
+        advance(100);
+        beaconFrame(2, 0, 7, 0, length, bytes);
+        assert(lastHeader().reply_ack == 7);
+        assert(std::search(Serial.outbound.begin(), Serial.outbound.end(), bytes, bytes + length)
+               != Serial.outbound.end());
+    } else if (name == "new_usb_next_tick" || name == "new_usb_across_wrap") {
         if (name == "new_usb_across_wrap") host_millis = UINT32_MAX;
         Serial.tick_on_first_read = 2;
         usb(arm(0));
