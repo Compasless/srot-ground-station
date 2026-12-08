@@ -11,7 +11,7 @@ import {
   Typography
 } from '@mui/material'
 import { useTelemetry } from '../store/telemetry'
-import { MoveType, MAV_CMD, MavResult, MoveFailureDetail, FlightMode } from '../../../shared/protocol'
+import { MoveType, MAV_CMD, MavResult, FlightMode, moveAckLabel, moveAckToken } from '../../../shared/protocol'
 
 const MOVES = [
   { v: MoveType.FORWARD, l: 'Forward', primary: 'duration s', speed: true },
@@ -25,21 +25,6 @@ const MOVES = [
   { v: MoveType.STOP, l: 'Stop', primary: '', speed: false },
   { v: MoveType.HOLD, l: 'Hold', primary: '', speed: false }
 ]
-
-const RESULT_LABEL: Record<number, string> = {
-  [MavResult.ACCEPTED]: 'DONE',
-  [MavResult.IN_PROGRESS]: 'IN PROGRESS',
-  [MavResult.DENIED]: 'DENIED',
-  [MavResult.FAILED]: 'FAILED',
-  [MavResult.CANCELLED]: 'CANCELLED',
-  [MavResult.TEMPORARILY_REJECTED]: 'REJECTED',
-  [MavResult.UNSUPPORTED]: 'UNSUPPORTED'
-}
-
-const FAILURE_LABEL: Partial<Record<number, string>> = {
-  [MoveFailureDetail.TIMED_OUT]: 'TIMED OUT',
-  [MoveFailureDetail.NOT_STARTED]: 'DID NOT START'
-}
 
 export default function ModesView(): JSX.Element {
   const sendMove = useTelemetry((s) => s.sendMove)
@@ -148,9 +133,14 @@ export default function ModesView(): JSX.Element {
                 <Chip
                   size="small"
                   color={a.result === MavResult.ACCEPTED ? 'success' : a.result === MavResult.IN_PROGRESS ? 'info' : 'error'}
-                  label={(a.result === MavResult.FAILED ? FAILURE_LABEL[a.resultParam2] : undefined) ?? RESULT_LABEL[a.result] ?? a.result}
+                  label={moveAckLabel(a)}
                 />
                 <Typography variant="body2">{a.progress}%</Typography>
+                {moveAckToken(a.resultParam2) > 0 && (
+                  <Typography variant="caption" color="text.secondary">
+                    request {moveAckToken(a.resultParam2)}
+                  </Typography>
+                )}
                 <Typography variant="caption" color="text.secondary">
                   {new Date(a.ts).toLocaleTimeString()}
                 </Typography>
