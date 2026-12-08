@@ -25,6 +25,8 @@ import {
 } from '../../../shared/protocol'
 
 const MAV_MODE_FLAG_SAFETY_ARMED = 0x80
+const MOVE_TOKEN_MAX = 0x7fffff
+let lastMoveToken = Math.floor(Math.random() * MOVE_TOKEN_MAX)
 
 export interface StatusLine {
   seq: number
@@ -152,6 +154,7 @@ interface TelemetryState {
   status: ConnectionStatus
   lastHeartbeatTs: number
   distanceCapTs: number
+  moveTokenCapTs: number
   loraLastFrameTs: number
   sessionStartedAt: number
   lastKnown: LastKnownTelemetry
@@ -247,6 +250,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   status: { connected: false },
   lastHeartbeatTs: 0,
   distanceCapTs: 0,
+  moveTokenCapTs: 0,
   loraLastFrameTs: 0,
   sessionStartedAt: 0,
   lastKnown: { radio: {} },
@@ -387,7 +391,10 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
           }
         }
         const distanceCapTs = name === 'DIST_CAP' ? (value === 1 ? m.ts : 0) : state.distanceCapTs
-        set({ named, loraLastFrameTs, lastKnown, distanceCapTs })
+        const moveTokenCapTs = name === 'MOVE_CAP'
+          ? (Number.isInteger(value) && value > 0 && (value & 1) ? m.ts : 0)
+          : state.moveTokenCapTs
+        set({ named, loraLastFrameTs, lastKnown, distanceCapTs, moveTokenCapTs })
         break
       }
       case 'STATUSTEXT': {
@@ -465,7 +472,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       inspector.hz = {}
       inspector.fields = {}
       set({
-        fwBehaviourRev: -1, lastHeartbeatTs: 0, loraLastFrameTs: 0, distanceCapTs: 0,
+        fwBehaviourRev: -1, lastHeartbeatTs: 0, loraLastFrameTs: 0, distanceCapTs: 0, moveTokenCapTs: 0,
         sessionStartedAt: Date.now(), armed: false,
         mode: FlightMode.MANUAL, roll: 0, pitch: 0, yaw: 0,
         rollspeed: 0, pitchspeed: 0, yawspeed: 0, depth: 0,
@@ -561,11 +568,19 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   },
 
   sendMove: (type, primary, speed, aux, timeout) => {
+    const state = get()
+    const now = Date.now()
     if (type === MoveType.DIST) {
-      if (!canSendDistance(get(), Date.now()) || !validDistanceMove(primary, speed, aux, timeout)) return
+      if (!canSendDistance(state, now) || !validDistanceMove(primary, speed, aux, timeout)) return
+    }
+    const params = [type, primary, speed, aux, timeout]
+    const capAge = now - state.moveTokenCapTs
+    if (state.moveTokenCapTs > 0 && capAge >= 0 && capAge < 3000) {
+      lastMoveToken = lastMoveToken % MOVE_TOKEN_MAX + 1
+      params.push(lastMoveToken)
     }
     blackboxEvent('command', `SROT_MOVE type=${type} primary=${primary} speed=${speed} aux=${aux} timeout=${timeout}`)
-    void window.bondor.sendCommandLong({ command: MAV_CMD.SROT_MOVE, params: [type, primary, speed, aux, timeout] })
+    void window.bondor.sendCommandLong({ command: MAV_CMD.SROT_MOVE, params, session: state.status.session })
   },
 
   reboot: () =>

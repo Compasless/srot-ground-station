@@ -221,6 +221,7 @@ export class MavlinkConnection {
   }
 
   sendManualControl(a: ManualControlArgs): void {
+    if (a.session !== undefined && a.session !== this.session) return
     const mc = new common.ManualControl()
     mc.target = TARGET_SYSTEM_ID
     mc.x = Math.round(a.x)

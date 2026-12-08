@@ -37,6 +37,25 @@ test('measured moves require fresh board capability, live depth hold and valid u
   assert.equal(sends.length, sent)
 })
 
+test('movement request tokens require a fresh capability and stay bound to the connection', t => {
+  const { store, sends } = fixture(t)
+  const move = () => store.getState().sendMove(0, 3, 0.2, 0, 10)
+  store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'MOVE_CAP', value: 1 }))
+  move()
+  move()
+  const [a, b] = sends.map(send => send.params[5])
+  assert.ok(Number.isInteger(a) && a >= 1 && a <= 0x7fffff)
+  assert.equal(b, a % 0x7fffff + 1)
+  assert.equal(sends.at(-1).session, 1)
+  t.mock.timers.tick(3000)
+  move()
+  assert.equal(sends.at(-1).params.length, 5)
+  store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
+  move()
+  assert.equal(sends.at(-1).params.length, 5)
+  assert.equal(sends.at(-1).session, 2)
+})
+
 test('reconnect clears cached parameters and cancels a pending coalesced flush', async t => {
   const { store } = fixture(t)
   store.getState().ingest(message('PARAM_VALUE', { paramId: 'MOT_1_DIRECTION', paramValue: -1, paramCount: 1, paramIndex: 0 }))
