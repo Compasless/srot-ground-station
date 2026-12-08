@@ -13,17 +13,19 @@ struct HostLoRa {
     void setSignalBandwidth(long) {}
     void setSpreadingFactor(int) {}
     void setCodingRate4(int) {}
+    void setPreambleLength(int) {}
     void enableCrc() {}
     void receive() {}
-    int parsePacket() { return offset ? 0 : static_cast<int>(inbound.size()); }
+    int parsePacket() { SPI.irq = 0; return offset ? 0 : static_cast<int>(inbound.size()); }
     int available() { return static_cast<int>(inbound.size() - offset); }
     int read() { return inbound[offset++]; }
     int packetRssi() { return -50; }
-    void beginPacket() { pending.clear(); }
+    float packetSnr() { return 8.0f; }
+    bool beginPacket() { pending.clear(); return true; }
     size_t write(const uint8_t* data, size_t count) {
         pending.insert(pending.end(), data, data + count);
         return count;
     }
-    void endPacket() { transmitted.push_back(pending); }
+    void endPacket(bool) { transmitted.push_back(pending); SPI.irq = 0x08; }
 };
 inline HostLoRa LoRa;

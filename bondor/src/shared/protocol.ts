@@ -61,15 +61,11 @@ export enum MoveType {
   DIST = 10
 }
 
-// MAVLink command ids Bondor sends.
-// SROT_FW_BEHAVIOUR_REV the rest of the stack assumes (firmware include/config.h,
-// mirrored in duburi_ws srot_protocol.FW_BEHAVIOUR_REV_REQUIRED). Below this, MOVE_STOP
-// COASTS: it applies zero braking thrust. duburi_ws deleted its host-side reverse-leg
-// brake once the board started braking on its own, and refuses to arm under this number.
-// Bondor cannot refuse anything -- it is the pilot's console, not an autonomy gate -- but
-// it MUST show the operator what is in the hull before the vehicle goes in the water.
-export const FW_BEHAVIOUR_REV_REQUIRED = 2
+// The firmware behavior revision Mongla requires before arming.
+// Keep this in sync with mongla_control/fc/srot_protocol.py.
+export const FW_BEHAVIOUR_REV_REQUIRED = 15
 
+// MAVLink command IDs Bondor sends.
 export const MAV_CMD = {
   COMPONENT_ARM_DISARM: 400,
   DO_SET_MODE: 176,
@@ -105,6 +101,45 @@ export enum MoveFailureDetail {
   TIMED_OUT = 1,
   NOT_STARTED = 2,
   VELOCITY_LOST = 3
+}
+
+// A SROT_MOVE request may carry a token in param6 (srot-control-board#119). Its
+// ACKs then return result_param2 = (token << 8) | detail. Bondor sends no token,
+// but it shows the move ACKs of every requester on the link, so the detail has
+// to be read from under one.
+export const MOVE_ACK_DETAIL_MASK = 0xff
+export const MOVE_ACK_TOKEN_SHIFT = 8
+
+export function moveAckDetail(resultParam2: number): number {
+  return resultParam2 > 0 ? resultParam2 & MOVE_ACK_DETAIL_MASK : 0
+}
+
+// 0 when the ACK names no request.
+export function moveAckToken(resultParam2: number): number {
+  return resultParam2 > 0 ? resultParam2 >>> MOVE_ACK_TOKEN_SHIFT : 0
+}
+
+const MOVE_RESULT_LABEL: Partial<Record<number, string>> = {
+  [MavResult.ACCEPTED]: 'DONE',
+  [MavResult.IN_PROGRESS]: 'IN PROGRESS',
+  [MavResult.DENIED]: 'DENIED',
+  [MavResult.FAILED]: 'FAILED',
+  [MavResult.CANCELLED]: 'CANCELLED',
+  [MavResult.TEMPORARILY_REJECTED]: 'REJECTED',
+  [MavResult.UNSUPPORTED]: 'UNSUPPORTED'
+}
+
+const MOVE_FAILURE_LABEL: Partial<Record<number, string>> = {
+  [MoveFailureDetail.TIMED_OUT]: 'TIMED OUT',
+  [MoveFailureDetail.NOT_STARTED]: 'DID NOT START'
+}
+
+// What the operator reads for one SROT_MOVE ACK: the failure reason when the
+// board gave one, else the result.
+export function moveAckLabel(ack: { result: number; resultParam2: number }): string {
+  const reason = ack.result === MavResult.FAILED
+    ? MOVE_FAILURE_LABEL[moveAckDetail(ack.resultParam2)] : undefined
+  return reason ?? MOVE_RESULT_LABEL[ack.result] ?? String(ack.result)
 }
 
 // ---- IPC payloads -----------------------------------------------------------
@@ -177,6 +212,7 @@ export interface CommandLongArgs {
 }
 
 export interface ManualControlArgs {
+  session?: number
   x: number // forward  −1000..1000
   y: number // lateral  −1000..1000
   z: number // throttle/heave 0..1000 (500 neutral)

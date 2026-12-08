@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Alert,
   Box,
@@ -12,7 +12,8 @@ import {
   Tabs,
   Typography
 } from '@mui/material'
-import { useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { isLoRa, loRaFresh, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { motorTestHold } from '../utils/motorTestHold'
 import { ParamGroups } from '../components/ParamControls'
 import { MAV_CMD, FlightMode } from '../../../shared/protocol'
 
@@ -107,23 +108,31 @@ function MotorsTab(): JSX.Element {
   const armed = useTelemetry((s) => s.armed)
   const arm = useTelemetry((s) => s.arm)
   const setMode = useTelemetry((s) => s.setMode)
-  const sendCommand = useTelemetry((s) => s.sendCommand)
   const connected = useTelemetry((s) => s.status.connected)
   const [throttle, setThrottle] = useState(15)
-  const holdTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [test] = useState(() => motorTestHold(
+    () => {
+      const link = useTelemetry.getState()
+      return {
+        session: link.status.session,
+        ready: link.status.connected && link.armed && (!isLoRa(link) || loRaFresh(link))
+      }
+    },
+    (motor, percent, session) => void window.bondor.sendCommandLong({
+      command: MAV_CMD.DO_MOTOR_TEST, params: [motor, 0, percent, 1, 0, 0, 0], session
+    })
+  ))
 
-  const runMotor = (motor: number): void => {
-    // DO_MOTOR_TEST: p1 motor (1-based), p2 throttle type 0=percent, p3 percent, p4 timeout s.
-    sendCommand(MAV_CMD.DO_MOTOR_TEST, [motor, 0, throttle, 1, 0, 0, 0])
-  }
-  const startHold = (motor: number): void => {
-    runMotor(motor)
-    holdTimer.current = setInterval(() => runMotor(motor), 300) // ≥2 Hz keep-alive
-  }
-  const stopHold = (): void => {
-    if (holdTimer.current) clearInterval(holdTimer.current)
-    holdTimer.current = null
-  }
+  useEffect(() => {
+    const stopWhenHidden = (): void => { if (document.hidden) test.stop() }
+    window.addEventListener('blur', test.stop)
+    document.addEventListener('visibilitychange', stopWhenHidden)
+    return () => {
+      window.removeEventListener('blur', test.stop)
+      document.removeEventListener('visibilitychange', stopWhenHidden)
+      test.stop()
+    }
+  }, [test])
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 720 }}>
@@ -154,9 +163,10 @@ function MotorsTab(): JSX.Element {
                 key={i}
                 variant="outlined"
                 disabled={!armed || !connected}
-                onMouseDown={() => startHold(i + 1)}
-                onMouseUp={stopHold}
-                onMouseLeave={stopHold}
+                onPointerDown={(event) => { if (event.isPrimary && event.button === 0) test.start(i + 1, throttle) }}
+                onPointerUp={test.stop}
+                onPointerLeave={test.stop}
+                onPointerCancel={test.stop}
                 sx={{ flexDirection: 'column', py: 1, lineHeight: 1.3 }}
               >
                 <Typography variant="button" component="span">M{i + 1}</Typography>
