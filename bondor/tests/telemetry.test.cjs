@@ -114,6 +114,25 @@ test('save evidence still sees failure after both retained buffers reach capacit
   assert.equal((await pending).state, 'failed')
 })
 
+test('an armed save reports queued until disarm without claiming persistence', async t => {
+  const { store } = fixture(t)
+  const pending = store.getState().saveParams()
+  store.getState().ingest(message('COMMAND_ACK', {command:245,result:0}))
+  store.getState().ingest(message('STATUSTEXT', {severity:6,text:'Params save queued until disarmed'}))
+  await advance(t, 1, 60)
+  assert.equal((await pending).state, 'queued')
+})
+
+test('a completed save takes precedence over its earlier queue notice', async t => {
+  const { store } = fixture(t)
+  const pending = store.getState().saveParams()
+  store.getState().ingest(message('COMMAND_ACK', {command:245,result:0}))
+  store.getState().ingest(message('STATUSTEXT', {severity:6,text:'Params save queued until disarmed'}))
+  store.getState().ingest(message('STATUSTEXT', {severity:6,text:'Params saved to flash'}))
+  await advance(t, 1, 60)
+  assert.equal((await pending).state, 'saved')
+})
+
 test('blackbox continues recording status after the display history reaches its cap', async t => {
   const { store } = fixture(t)
   for (let i=0; i<220; i++) store.getState().ingest(message('STATUSTEXT', {severity:6,text:'old'}))
