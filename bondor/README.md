@@ -59,6 +59,12 @@ Bondor's Fly view should show Link OK, the attitude indicator moving, and mode =
 
 ## Backing up parameters (do this before every reflash)
 
+Hengla queues runtime flash saves while armed. A PARAM_VALUE echo confirms the
+live value. Save to flash displays the vehicle's queued result until disarm is
+possible. Check the status log for flash-save completion before powering off.
+Power loss discards changes whose persistence is still queued. This feedback is
+paired with the disarmed persistence change in `srot-control-board`.
+
 A firmware upload preserves the ESP32's NVS, so tuning normally survives. Two things destroy
 it: a build that **bumps `PARAM_DEFAULTS_VER`** (which rewrites every parameter from its
 compiled default and reports `Params reset to build defaults`), and a full-chip erase.

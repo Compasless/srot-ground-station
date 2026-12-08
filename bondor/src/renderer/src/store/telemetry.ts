@@ -56,6 +56,7 @@ export interface AckLine {
  * Outcome of a "Save to flash".
  *
  * `saved`    — the vehicle confirmed the NVS write completed.
+ * `queued`   — the vehicle accepted the save and is waiting for disarm.
  * `failed`   — the vehicle reported the write did NOT happen (full/worn NVS).
  * `rejected` — the vehicle refused the request outright.
  * `assumed`  — request accepted, but this firmware (< behaviour rev 7) never confirms
@@ -66,7 +67,7 @@ export interface AckLine {
  * write as confirmed is the failure mode this whole path exists to avoid.
  */
 export type SaveOutcome = {
-  state: 'saved' | 'failed' | 'rejected' | 'assumed' | 'no-reply' | 'cancelled'
+  state: 'saved' | 'queued' | 'failed' | 'rejected' | 'assumed' | 'no-reply' | 'cancelled'
   detail?: string
 }
 
@@ -632,10 +633,13 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         }
       }
 
+      let queued: string | undefined
       for (const line of get().statusText.filter((line) => line.seq > textFrom)) {
         if (/SAVE FAILED/i.test(line.text)) return { state: 'failed', detail: line.text }
         if (/params saved to flash/i.test(line.text)) return { state: 'saved' }
+        if (/params save queued until disarmed/i.test(line.text)) queued = line.text
       }
+      if (queued) return { state: 'queued', detail: queued }
     }
 
     // Firmware older than behaviour rev 7 only ever spoke up on FAILURE, so an accepted
