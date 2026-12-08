@@ -101,6 +101,45 @@ export enum MoveFailureDetail {
   NOT_STARTED = 2
 }
 
+// A SROT_MOVE request may carry a token in param6 (srot-control-board#119). Its
+// ACKs then return result_param2 = (token << 8) | detail. Bondor sends no token,
+// but it shows the move ACKs of every requester on the link, so the detail has
+// to be read from under one.
+export const MOVE_ACK_DETAIL_MASK = 0xff
+export const MOVE_ACK_TOKEN_SHIFT = 8
+
+export function moveAckDetail(resultParam2: number): number {
+  return resultParam2 > 0 ? resultParam2 & MOVE_ACK_DETAIL_MASK : 0
+}
+
+// 0 when the ACK names no request.
+export function moveAckToken(resultParam2: number): number {
+  return resultParam2 > 0 ? resultParam2 >>> MOVE_ACK_TOKEN_SHIFT : 0
+}
+
+const MOVE_RESULT_LABEL: Partial<Record<number, string>> = {
+  [MavResult.ACCEPTED]: 'DONE',
+  [MavResult.IN_PROGRESS]: 'IN PROGRESS',
+  [MavResult.DENIED]: 'DENIED',
+  [MavResult.FAILED]: 'FAILED',
+  [MavResult.CANCELLED]: 'CANCELLED',
+  [MavResult.TEMPORARILY_REJECTED]: 'REJECTED',
+  [MavResult.UNSUPPORTED]: 'UNSUPPORTED'
+}
+
+const MOVE_FAILURE_LABEL: Partial<Record<number, string>> = {
+  [MoveFailureDetail.TIMED_OUT]: 'TIMED OUT',
+  [MoveFailureDetail.NOT_STARTED]: 'DID NOT START'
+}
+
+// What the operator reads for one SROT_MOVE ACK: the failure reason when the
+// board gave one, else the result.
+export function moveAckLabel(ack: { result: number; resultParam2: number }): string {
+  const reason = ack.result === MavResult.FAILED
+    ? MOVE_FAILURE_LABEL[moveAckDetail(ack.resultParam2)] : undefined
+  return reason ?? MOVE_RESULT_LABEL[ack.result] ?? String(ack.result)
+}
+
 // ---- IPC payloads -----------------------------------------------------------
 
 // ---- PCA9685 payload channels -------------------------------------------------
