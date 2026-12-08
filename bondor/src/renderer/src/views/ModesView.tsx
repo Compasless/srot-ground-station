@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Box,
   Button,
@@ -10,7 +10,7 @@ import {
   TextField,
   Typography
 } from '@mui/material'
-import { useTelemetry } from '../store/telemetry'
+import { canSendDistance, useTelemetry, validDistanceMove } from '../store/telemetry'
 import { MoveType, MAV_CMD, MavResult, FlightMode, moveAckLabel, moveAckToken } from '../../../shared/protocol'
 
 const MOVES = [
@@ -23,7 +23,8 @@ const MOVES = [
   { v: MoveType.ARC, l: 'Arc', primary: 'duration s', speed: true },
   { v: MoveType.STYLE, l: 'Style', primary: 'count', speed: false },
   { v: MoveType.STOP, l: 'Stop', primary: '', speed: false },
-  { v: MoveType.HOLD, l: 'Hold', primary: '', speed: false }
+  { v: MoveType.HOLD, l: 'Hold', primary: '', speed: false },
+  { v: MoveType.DIST, l: 'Measured distance', primary: 'Signed distance (m)', speed: true }
 ]
 
 export default function ModesView(): JSX.Element {
@@ -39,15 +40,26 @@ export default function ModesView(): JSX.Element {
   const [aux, setAux] = useState('0')
   const [timeout, setTimeoutS] = useState('30')
   const [turnAbs, setTurnAbs] = useState(false)
+  const [distanceAxis, setDistanceAxis] = useState(0)
+  const [now, setNow] = useState(Date.now)
+  const distanceReady = useTelemetry((s) => canSendDistance(s, now))
+  const measured = type === MoveType.DIST
+  useEffect(() => {
+    if (!measured) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 250)
+    return () => window.clearInterval(timer)
+  }, [measured])
 
   const def = MOVES.find((m) => m.v === type)!
   const moveAcks = acks.filter((a) => a.command === MAV_CMD.SROT_MOVE).slice(-8).reverse()
 
   const fire = (): void => {
     const p = Number(primary) || 0
-    const s = def.speed ? Number(speed) || 0 : Number(speed) || 0
+    const s = Number(speed) || 0
     let auxVal = Number(aux) || 0
     if (type === MoveType.TURN) auxVal = turnAbs ? 1 : 0
+    if (measured) auxVal = distanceAxis
     sendMove(type, p, type === MoveType.TURN && s > 1 ? s : def.speed ? s : 0, auxVal, Number(timeout) || 0)
   }
 
@@ -79,10 +91,17 @@ export default function ModesView(): JSX.Element {
             )}
             {def.speed && (
               <TextField
-                label="speed 0..1"
+                label={measured ? 'Velocity cap (m/s)' : 'speed 0..1'}
                 value={speed}
                 onChange={(e) => setSpeed(e.target.value)}
               />
+            )}
+            {measured && (
+              <TextField select label="Axis" value={distanceAxis} onChange={(e) => setDistanceAxis(Number(e.target.value))}
+                helperText={distanceReady ? undefined : 'Requires live distance capability and armed Depth Hold.'}>
+                <MenuItem value={0}>Surge (forward / back)</MenuItem>
+                <MenuItem value={1}>Sway (right / left)</MenuItem>
+              </TextField>
             )}
             {type === MoveType.TURN && (
               <>
@@ -110,7 +129,8 @@ export default function ModesView(): JSX.Element {
               />
             )}
             <TextField label="timeout s (0 = default)" value={timeout} onChange={(e) => setTimeoutS(e.target.value)} />
-            <Button variant="contained" disabled={!connected} onClick={fire}>
+            <Button variant="contained" onClick={fire} disabled={!connected || (measured &&
+              (!distanceReady || !validDistanceMove(Number(primary), Number(speed), distanceAxis, Number(timeout))))}>
               Send move
             </Button>
           </Stack>

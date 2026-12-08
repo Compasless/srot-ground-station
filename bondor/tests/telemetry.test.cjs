@@ -20,6 +20,42 @@ async function advance(t, count = 120, step = 1000) {
   for (let n = 0; n < count; n++) { t.mock.timers.tick(step); await Promise.resolve() }
 }
 
+test('measured moves require fresh board capability, live depth hold and valid units', t => {
+  const { store, sends } = fixture(t)
+  const dist = () => store.getState().sendMove(10, -0.3, 0.2, 1, 10)
+  store.getState().ingest(message('HEARTBEAT', { baseMode: 128, customMode: 2 }))
+  const baseline = sends.length
+  dist()
+  assert.equal(sends.length, baseline)
+  store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'DIST_CAP', value: 1 }))
+  dist()
+  assert.deepEqual(sends.at(-1).params, [10, -0.3, 0.2, 1, 10])
+  const sent = sends.length
+  store.getState().sendMove(10, 0.3, 2.0, 1, 10)
+  t.mock.timers.tick(2100)
+  dist()
+  assert.equal(sends.length, sent)
+})
+
+test('movement request tokens require a fresh capability and stay bound to the connection', t => {
+  const { store, sends } = fixture(t)
+  const move = () => store.getState().sendMove(0, 3, 0.2, 0, 10)
+  store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'MOVE_CAP', value: 1 }))
+  move()
+  move()
+  const [a, b] = sends.map(send => send.params[5])
+  assert.ok(Number.isInteger(a) && a >= 1 && a <= 0x7fffff)
+  assert.equal(b, a % 0x7fffff + 1)
+  assert.equal(sends.at(-1).session, 1)
+  t.mock.timers.tick(3000)
+  move()
+  assert.equal(sends.at(-1).params.length, 5)
+  store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
+  move()
+  assert.equal(sends.at(-1).params.length, 5)
+  assert.equal(sends.at(-1).session, 2)
+})
+
 test('reconnect clears cached parameters and cancels a pending coalesced flush', async t => {
   const { store } = fixture(t)
   store.getState().ingest(message('PARAM_VALUE', { paramId: 'MOT_1_DIRECTION', paramValue: -1, paramCount: 1, paramIndex: 0 }))

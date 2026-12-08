@@ -25,6 +25,8 @@ import {
 } from '../../../shared/protocol'
 
 const MAV_MODE_FLAG_SAFETY_ARMED = 0x80
+const MOVE_TOKEN_MAX = 0x7fffff
+let lastMoveToken = Math.floor(Math.random() * MOVE_TOKEN_MAX)
 
 export interface StatusLine {
   seq: number
@@ -151,6 +153,8 @@ interface LastKnownTelemetry {
 interface TelemetryState {
   status: ConnectionStatus
   lastHeartbeatTs: number
+  distanceCapTs: number
+  moveTokenCapTs: number
   loraLastFrameTs: number
   sessionStartedAt: number
   lastKnown: LastKnownTelemetry
@@ -245,6 +249,8 @@ function nearlyEqualNum(a: number, b: number): boolean {
 export const useTelemetry = create<TelemetryState>((set, get) => ({
   status: { connected: false },
   lastHeartbeatTs: 0,
+  distanceCapTs: 0,
+  moveTokenCapTs: 0,
   loraLastFrameTs: 0,
   sessionStartedAt: 0,
   lastKnown: { radio: {} },
@@ -384,7 +390,11 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
             }
           }
         }
-        set({ named, loraLastFrameTs, lastKnown })
+        const distanceCapTs = name === 'DIST_CAP' ? (value === 1 ? m.ts : 0) : state.distanceCapTs
+        const moveTokenCapTs = name === 'MOVE_CAP'
+          ? (Number.isInteger(value) && value > 0 && (value & 1) ? m.ts : 0)
+          : state.moveTokenCapTs
+        set({ named, loraLastFrameTs, lastKnown, distanceCapTs, moveTokenCapTs })
         break
       }
       case 'STATUSTEXT': {
@@ -462,7 +472,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       inspector.hz = {}
       inspector.fields = {}
       set({
-        fwBehaviourRev: -1, lastHeartbeatTs: 0, loraLastFrameTs: 0,
+        fwBehaviourRev: -1, lastHeartbeatTs: 0, loraLastFrameTs: 0, distanceCapTs: 0, moveTokenCapTs: 0,
         sessionStartedAt: Date.now(), armed: false,
         mode: FlightMode.MANUAL, roll: 0, pitch: 0, yaw: 0,
         rollspeed: 0, pitchspeed: 0, yawspeed: 0, depth: 0,
@@ -558,8 +568,19 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   },
 
   sendMove: (type, primary, speed, aux, timeout) => {
+    const state = get()
+    const now = Date.now()
+    if (type === MoveType.DIST) {
+      if (!canSendDistance(state, now) || !validDistanceMove(primary, speed, aux, timeout)) return
+    }
+    const params = [type, primary, speed, aux, timeout]
+    const capAge = now - state.moveTokenCapTs
+    if (state.moveTokenCapTs > 0 && capAge >= 0 && capAge < 3000) {
+      lastMoveToken = lastMoveToken % MOVE_TOKEN_MAX + 1
+      params.push(lastMoveToken)
+    }
     blackboxEvent('command', `SROT_MOVE type=${type} primary=${primary} speed=${speed} aux=${aux} timeout=${timeout}`)
-    void window.bondor.sendCommandLong({ command: MAV_CMD.SROT_MOVE, params: [type, primary, speed, aux, timeout] })
+    void window.bondor.sendCommandLong({ command: MAV_CMD.SROT_MOVE, params, session: state.status.session })
   },
 
   reboot: () =>
@@ -740,6 +761,19 @@ export function isLoRa(state: Pick<TelemetryState, 'named'>): boolean {
 
 export function loRaFresh(state: Pick<TelemetryState, 'loraLastFrameTs'>, now = Date.now()): boolean {
   return state.loraLastFrameTs > 0 && now - state.loraLastFrameTs < 750
+}
+
+export function canSendDistance(s: TelemetryState, now: number): boolean {
+  return s.status.connected && s.armed && s.mode === FlightMode.DEPTH_HOLD &&
+    s.distanceCapTs > 0 && now >= s.distanceCapTs && now - s.distanceCapTs < 2000 &&
+    s.lastHeartbeatTs > 0 && now >= s.lastHeartbeatTs && now - s.lastHeartbeatTs < 2000
+}
+
+export function validDistanceMove(distance: number, speed: number, axis: number, timeout: number): boolean {
+  return [distance, speed, timeout].every(Number.isFinite) &&
+    Math.abs(distance) > 0 && Math.abs(distance) <= 20 &&
+    speed > 0 && speed <= 0.5 && (axis === 0 || axis === 1) &&
+    timeout > 0 && timeout <= 300
 }
 
 export function loRaLinkStatus(connected: boolean, lastFrameTs: number, now: number):
