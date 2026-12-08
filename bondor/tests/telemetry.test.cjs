@@ -1,6 +1,12 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { fresh, message } = require('./register.cjs')
+test('RPM integral metadata displays the per-cycle tuning result without rounding it away', () => {
+  const { getParamMeta } = fresh('renderer/src/metadata/srotParams.ts')
+  const meta = getParamMeta('RPM_KI')
+  assert.equal((0.0005).toFixed(meta.decimals), '0.000500')
+  assert.equal(meta.step, 0.000001)
+})
 function fixture(t) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 10000 })
   const sends = []

@@ -143,7 +143,10 @@ const META: Record<string, ParamMeta> = {
 
   // Motor RPM loop
   RPM_KP: { label: 'RPM P', group: 'Motor RPM loop', decimals: 3 },
-  RPM_KI: { label: 'RPM I', group: 'Motor RPM loop', decimals: 3 },
+  RPM_KI: {
+    label: 'RPM I', group: 'Motor RPM loop', decimals: 6, step: 0.000001,
+    help: 'Integral increment per 500 µs Pico output cycle'
+  },
   RPM_FF_A: { label: 'RPM feedforward', group: 'Motor RPM loop', decimals: 5 },
   RPM_IDLE: { label: 'Dynamic idle RPM', group: 'Motor RPM loop', unit: 'rpm', decimals: 0 },
   RPM_MAX: { label: 'RPM at full', group: 'Motor RPM loop', unit: 'rpm', decimals: 0 },
