@@ -124,3 +124,18 @@ function fields. Bondor uses explicit IDs for its two battery displays. It uses
 the earlier electronics summary only for identified legacy firmware before an
 explicit id-0 report. Unknown pack sentinels clear live measurements and retain
 the labelled last-known reading. Install the updated bridge and desktop together.
+
+## Bondor-only manual control
+
+Hengla revision 19 supports Bondor-only MANUAL, STABILIZE, ACRO, DEPTH_HOLD and
+motor tests with the default companion identity configured. A companion seen
+earlier in the same boot cannot force these operations into SURFACE after its
+heartbeat stops. Companion-dependent AUTO and companion-owned pilot inputs keep
+the named-link failsafe. The ordinary GCS-loss and vehicle safety checks remain
+active. Arm/disarm transitions clear old pilot ownership and stick demands.
+
+Bondor retains the warning and saved bench-mode option for older firmware. On
+revision 19 it removes that workaround prompt. A previously saved wildcard stays
+visible with the restoration action because it still weakens autonomous
+companion-loss detection. Install the paired Hengla/Pico update before relying
+on revision-19 behavior. Physical mode and recovery checks remain pending.

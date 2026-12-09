@@ -122,7 +122,7 @@ export default function DiveView(): JSX.Element {
   const fsEnabled = (t.paramValues.FS_GCS_ENABLE ?? 0) > 0
   const compSeen = t.named.COMP_SEEN
   const companionMismatch =
-    connected && fsEnabled && fsSys !== undefined && fsComp !== undefined &&
+    connected && t.fwBehaviourRev < 19 && fsEnabled && fsSys !== undefined && fsComp !== undefined &&
     (compSeen === undefined || compSeen > 0.5) &&
     ((fsSys !== 0 && fsSys !== GCS_SYSTEM_ID) || (fsComp !== 0 && fsComp !== GCS_COMPONENT_ID))
   // Bench mode is ON when the compid is wildcarded, i.e. any GCS -- including us --
@@ -192,25 +192,13 @@ export default function DiveView(): JSX.Element {
 
         <Card>
           <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-            {/* THE COMPANION FAILSAFE DOES NOT COUNT BONDOR.
-                FS_GCS_SYSID/FS_GCS_COMPID scope the board's companion-lost failsafe to
-                ONE named source -- by default 255/191, which is duburi_ws. Bondor is
-                255/190, so our 1 Hz heartbeat never feeds that timer however healthy
-                the link looks.
-                The board only latches `companion seen` once that named source has
-                appeared, so a Bondor-only session on a freshly-booted board is fine --
-                and that is why this never reproduces on a bench where duburi_ws is
-                never run. But once duburi_ws HAS connected in this power cycle,
-                arming with only Bondor connected trips "Failsafe: surfacing (companion
-                lost)" ~5 s later, which switches out of MANUAL into SURFACE and drives
-                the four VERTICAL thrusters (5-8) up. That reads as "arming spun the
-                motors on its own". */}
+            {/* Older firmware applies companion loss to every armed mode. */}
             {companionMismatch && (
               <Alert severity="warning" sx={{ mb: 1.5 }}>
                 <b>{compSeen === undefined ? 'Companion heartbeat status unavailable.' : 'Companion seen since startup.'}</b>{' '}
                 The failsafe expects {fsSys}/{fsComp}. Bondor sends {GCS_SYSTEM_ID}/{GCS_COMPONENT_ID}.
                 If the board has seen the configured companion and later loses it while armed,
-                it can enter SURFACE and drive the vertical thrusters. Confirm the companion link before arming.
+                it can enter SURFACE and drive the vertical thrusters. Update Hengla and its paired Pico to revision 19 for Bondor-only manual operation.
                 <Box sx={{ mt: 1 }}>
                   <Button
                     size="small"
@@ -225,14 +213,7 @@ export default function DiveView(): JSX.Element {
               </Alert>
             )}
 
-            {/* BENCH MODE. Motor-direction work needs DO_MOTOR_TEST, which the firmware
-                hard-gates on armed -- so "Bondor alone" genuinely requires arming, and
-                arming requires the companion failsafe to be satisfiable by us.
-                Wildcarding the compid does exactly that and nothing more: the failsafe
-                still runs, it just accepts any component on the configured sysid.
-                The board's params::set() writes this PARAM_SET to NVS immediately.
-                Reboot is not a restore. Keep the persisted scope visible and require an
-                explicit restoration of the companion identity before autonomous use. */}
+            {/* A saved wildcard still weakens autonomous companion-loss detection. */}
             {benchMode && (
               <Alert severity="info" sx={{ mb: 1.5 }}>
                 <b>Bench mode active</b> — FS_GCS_COMPID is wildcarded, so Bondor&apos;s own

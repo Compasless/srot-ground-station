@@ -287,7 +287,9 @@ const META: Record<string, ParamMeta> = {
     help:
       'Component that counts as the companion. 0 = any component on the system ID (wildcard). ' +
       'The failsafe only arms once that companion has been SEEN this power cycle, so a ' +
-      'bench session with no companion attached cannot trip it.'
+      'bench session with no companion attached cannot trip it. From revision 19, a lost ' +
+      'companion triggers recovery only in AUTO or companion-owned pilot control. ' +
+      'Bondor-only manual operation and motor tests retain ordinary GCS-loss protection.'
   },
 
   // --- Depth ----------------------------------------------------------------
