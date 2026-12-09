@@ -800,7 +800,7 @@ export function reportedPilotSource(now = Date.now()): string | undefined {
   const state = useTelemetry.getState()
   const stamp = namedTimestamps.get('PILOT_SRC')
   const source = state.named.PILOT_SRC
-  if (!state.status.connected || stamp === undefined || now < stamp || now - stamp >= 1000 ||
+  if (!state.status.connected || stamp === undefined || now < stamp || now - stamp >= (isLoRa(state) ? 2000 : 1000) ||
       !Number.isInteger(source) || source < 0 || source > 65535 ||
       (isLoRa(state) && (now < state.loraLastFrameTs || !loRaFresh(state, now)))) return undefined
   return `${Math.floor(source / 256)}/${source % 256}`
