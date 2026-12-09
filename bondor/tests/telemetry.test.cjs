@@ -457,3 +457,18 @@ test('reported pilot validates identity and expires across gaps and sessions', t
   store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
   assert.equal(module.reportedPilotSource(), undefined)
 })
+
+test('reported pilot tolerates one-Hz radio ownership updates while the radio stays fresh', t => {
+  const { module, store } = fixture(t)
+  const radio = () => store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'LORA_VALID', value: 32 }))
+  radio()
+  store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'PILOT_SRC', value: 65470 }))
+  for (let i = 0; i < 3; ++i) {
+    t.mock.timers.tick(500)
+    radio()
+    assert.equal(module.reportedPilotSource(), '255/190')
+  }
+  t.mock.timers.tick(500)
+  radio()
+  assert.equal(module.reportedPilotSource(), undefined)
+})

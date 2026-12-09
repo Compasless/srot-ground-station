@@ -127,6 +127,16 @@ the labelled last-known reading. Install the updated bridge and desktop together
 
 ## Bondor-only manual control
 
+The paired `srot-control-board` radio scheduler relays unchanged `PILOT_SRC`
+once per second and ownership changes immediately. Bondor allows two seconds
+for that displayed identity while still requiring a fresh radio beacon. ACKs
+retain highest priority. Parameter and active-frame replies receive a turn
+after three priority frames, preventing continuous diagnostics from starving
+the control-plane return path. The radio packet layout and stored tuning survive.
+
+The bridge reports `KILL=NaN` when the compact frame has no fresh propulsion
+power-board voltage. A missing Hall source must display unknown kill state.
+
 Hengla revision 19 supports Bondor-only MANUAL, STABILIZE, ACRO, DEPTH_HOLD and
 motor tests with the default companion identity configured. A companion seen
 earlier in the same boot cannot force these operations into SURFACE after its

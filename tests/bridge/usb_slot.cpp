@@ -97,6 +97,7 @@ int main(int argc, char** argv) {
             mavlink_message_t message{};
             mavlink_status_t status{};
             unsigned packs = 0, summaries = 0;
+            bool kill_seen = false;
             for (auto byte : Serial.outbound) {
                 if (!mavlink_parse_char(MAVLINK_COMM_0, byte, &message, &status)) continue;
                 if (message.msgid == MAVLINK_MSG_ID_BATTERY_STATUS) {
@@ -116,8 +117,16 @@ int main(int argc, char** argv) {
                     assert(summary.current_battery == -1);
                     ++summaries;
                 }
+                if (message.msgid == MAVLINK_MSG_ID_NAMED_VALUE_FLOAT) {
+                    mavlink_named_value_float_t value;
+                    mavlink_msg_named_value_float_decode(&message,&value);
+                    if (!strncmp(value.name,"KILL",10)) {
+                        kill_seen = true;
+                        assert(present ? value.value == 0 : isnan(value.value));
+                    }
+                }
             }
-            assert(packs == 2 && summaries == 1);
+            assert(packs == 2 && summaries == 1 && kill_seen);
         }
     } else if (name == "temperature_validity") {
         auto check = [](uint8_t flags, int8_t temperature, bool expect_temperature) {

@@ -4,6 +4,7 @@
 #include <SPI.h>
 #include <LoRa.h>
 #include <esp_system.h>
+#include <math.h>
 #include <ardupilotmega/mavlink.h>
 #include "lora_telem_proto.h"
 #include "lora_disarm.h"
@@ -256,7 +257,7 @@ static void bridgeFrame(const LoraTelem& t, const uint8_t* extra, uint32_t now) 
   txMsg(msg);
   if ((t.flags & LT_FLAG_TEMP_VALID) && slow.wtemp_c != INT8_MIN) named("WTEMP", slow.wtemp_c, now);
   named("LEAK", (t.flags & LT_FLAG_LEAK) != 0, now);
-  named("KILL", (t.flags & LT_FLAG_KILL) != 0, now);
+  named("KILL", slow.aux_mv ? static_cast<float>((t.flags & LT_FLAG_KILL) != 0) : NAN, now);
   if (t.flags & LT_FLAG_THR_LINK) {
     for (int group = 0; group < 2; ++group) {
       int32_t rpm[4];
