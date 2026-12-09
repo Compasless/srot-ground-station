@@ -232,6 +232,19 @@ const META: Record<string, ParamMeta> = {
   JS_GAIN_DEFAULT: { label: 'Joystick gain', group: 'Pilot / Input', min: 0, max: 1, step: 0.05, decimals: 2 },
 
   // Motors & frame
+  FRAME_CLASS: {
+    label: 'Thruster frame', group: 'Motors & Frame',
+    help: 'Takes effect after reboot. Torpedo 7 uses the owner-numbered stern-pusher layout and requires paired Hengla/Pico protocol 3 firmware.',
+    options: [
+      { value: 0, label: 'Legacy vectored 8' }, { value: 1, label: 'Mongla 5' },
+      { value: 2, label: 'Vectored 8 geometry' }, { value: 3, label: 'Mongla 7 historical order' },
+      { value: 4, label: 'Torpedo 7 · owner numbering' }
+    ]
+  },
+  ALLOC_PRIO: {
+    label: 'Allocation priority', group: 'Motors & Frame',
+    options: [{ value: 0, label: 'Preserve six-axis wrench' }, { value: 1, label: 'Attitude first' }]
+  },
   FRAME_CONFIG: { label: 'Frame config', group: 'Motors & Frame', decimals: 0 },
   MOT_PWM_TYPE: { label: 'Motor PWM type', group: 'Motors & Frame', decimals: 0 },
   MOT_PWM_MIN: { label: 'Motor PWM min', group: 'Motors & Frame', unit: 'µs', decimals: 0 },
@@ -267,10 +280,8 @@ const META: Record<string, ParamMeta> = {
     group: 'Motors & Frame',
     options: BOOL,
     help:
-      'Flips the sign of roll, pitch, yaw, throttle, forward and lateral AFTER the ' +
-      'controllers and BEFORE the mixer. Use when every axis responds backwards but ' +
-      'individual thrusters each spin the right way — that is a frame-orientation ' +
-      'problem, not a motor-direction one, so fix it here and leave MOT_n_DIRECTION alone.'
+      'Flips all six control demands. Set 0 for the Torpedo 7 canonical body axes. ' +
+      'Qualify individual MOT_n_DIRECTION values with physical thrust checks.'
   },
 
   // --- Failsafe addressing --------------------------------------------------

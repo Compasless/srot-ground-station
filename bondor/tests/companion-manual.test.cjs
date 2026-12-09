@@ -28,6 +28,7 @@ test('manual-capable firmware removes the saved-wildcard workaround while older 
     if (name === '../joystick/useGamepad') return { useGamepad: () => ({ last: {} }) }
     if (name.startsWith('../components/')) return { default: element }
     if (name === '../../../shared/protocol') return fresh('shared/protocol.ts')
+    if (name === '../metadata/thrusterFrames') return fresh('renderer/src/metadata/thrusterFrames.ts')
     return require(name)
   } })
   const render = () => renderToStaticMarkup(React.createElement(module.exports.default))

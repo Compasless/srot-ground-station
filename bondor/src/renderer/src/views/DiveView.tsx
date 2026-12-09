@@ -18,6 +18,7 @@ import { useGamepad } from '../joystick/useGamepad'
 import AttitudeIndicator from '../components/AttitudeIndicator'
 import HeadingIndicator from '../components/HeadingIndicator'
 import StatusConsole from '../components/StatusConsole'
+import { thrusterRoles } from '../metadata/thrusterFrames'
 import {
   FLIGHT_MODE_LABELS,
   FlightMode,
@@ -283,21 +284,22 @@ export default function DiveView(): JSX.Element {
             <Typography variant="subtitle2" color="text.secondary" gutterBottom>
               Thruster RPM
             </Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 1 }}>
-              {t.rpm.map((r, i) => (
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(80px, 1fr))', gap: 1 }}>
+              {thrusterRoles(t.named.FRAME_ACT).map((role, i) => (
                 <Box key={i} sx={{ textAlign: 'center' }}>
                   <Typography variant="caption" color="text.secondary">
                     M{i + 1}
                   </Typography>
+                  {role && <Typography variant="caption" display="block">{role}</Typography>}
                   <Typography
                     variant="body2"
                     sx={{
                       fontWeight: 600,
                       fontVariantNumeric: 'tabular-nums',
-                      color: !Number.isFinite(r) || r === 0 ? 'text.disabled' : r < 0 ? 'warning.main' : 'text.primary'
+                      color: !Number.isFinite(t.rpm[i]) || t.rpm[i] === 0 ? 'text.disabled' : t.rpm[i] < 0 ? 'warning.main' : 'text.primary'
                     }}
                   >
-                    {Number.isFinite(r) ? r : '—'}
+                    {Number.isFinite(t.rpm[i]) ? t.rpm[i] : '—'}
                   </Typography>
                 </Box>
               ))}
