@@ -106,17 +106,29 @@ const META: Record<string, ParamMeta> = {
   ATC_RAT_RLL_I: pid('Roll rate I'),
   ATC_RAT_RLL_D: pid('Roll rate D'),
   ATC_RAT_RLL_FF: pid('Roll rate FF'),
-  ATC_RAT_RLL_IMAX: pid('Roll rate IMAX'),
+  ATC_RAT_RLL_IMAX: {
+    ...pid('Roll rate IMAX'),
+    unit: 'torque fraction',
+    help: 'Integral output ceiling. Zero disables it. Output-unit firmware preserves effort when Ki changes. Earlier firmware limited error-time, giving a ceiling of Ki times IMAX.'
+  },
   ATC_RAT_PIT_P: pid('Pitch rate P'),
   ATC_RAT_PIT_I: pid('Pitch rate I'),
   ATC_RAT_PIT_D: pid('Pitch rate D'),
   ATC_RAT_PIT_FF: pid('Pitch rate FF'),
-  ATC_RAT_PIT_IMAX: pid('Pitch rate IMAX'),
+  ATC_RAT_PIT_IMAX: {
+    ...pid('Pitch rate IMAX'),
+    unit: 'torque fraction',
+    help: 'Integral output ceiling. Zero disables it. Output-unit firmware preserves effort when Ki changes. Earlier firmware limited error-time, giving a ceiling of Ki times IMAX.'
+  },
   ATC_RAT_YAW_P: pid('Yaw rate P'),
   ATC_RAT_YAW_I: pid('Yaw rate I'),
   ATC_RAT_YAW_D: pid('Yaw rate D'),
   ATC_RAT_YAW_FF: pid('Yaw rate FF'),
-  ATC_RAT_YAW_IMAX: pid('Yaw rate IMAX'),
+  ATC_RAT_YAW_IMAX: {
+    ...pid('Yaw rate IMAX'),
+    unit: 'torque fraction',
+    help: 'Integral output ceiling. Zero disables it. Output-unit firmware preserves effort when Ki changes. Earlier firmware limited error-time, giving a ceiling of Ki times IMAX.'
+  },
 
   // Depth
   DEPTH_P: { label: 'Depth P', group: 'Depth', decimals: 3 },

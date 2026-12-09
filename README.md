@@ -107,3 +107,11 @@ Three copies of the same contract exist, by design (no submodules):
 
 The wire contract itself (every message, rate, unit and failsafe) is documented in
 [srot-control-board / COMPANION_COMMS.md](https://github.com/Compasless/srot-control-board/blob/main/COMPANION_COMMS.md).
+
+## PID integral units
+
+Hengla behaviour revision 17 bounds rate integral output with `ATC_RAT_*_IMAX`
+in normalized torque units. Bondor's parameter help names these units and the
+earlier Ki-times-IMAX ceiling. Existing parameter values are retained. Requalify
+stored tunes after deploying revision 17. The corresponding firmware change is
+tracked in `Compasless/srot-control-board#49` and its companion contract.
