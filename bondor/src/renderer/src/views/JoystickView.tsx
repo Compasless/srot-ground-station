@@ -19,7 +19,7 @@ import {
   Typography
 } from '@mui/material'
 import { usePad } from '../joystick/useGamepad'
-import { useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { reportedPilotSource, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
 import { ParamGroups } from '../components/ParamControls'
 import { btnFunctionLabel } from '../metadata/srotParams'
 
@@ -85,6 +85,9 @@ export default function JoystickView(): JSX.Element {
             {pad.enabled
               ? 'Sticks and buttons are being sent to the vehicle.'
               : 'Input is shown here but NOT sent — safe for setting up the mapping.'}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+            Reported pilot {reportedPilotSource() ?? 'unavailable'}
           </Typography>
         </CardContent>
       </Card>

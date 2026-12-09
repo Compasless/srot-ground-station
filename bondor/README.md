@@ -140,3 +140,14 @@ as an em dash. Charts break across missing samples and CSV cells stay empty.
 These rules apply independently of heartbeat or another RPM bank continuing.
 
 GitHub CI runs the Bondor regressions, both TypeScript checks and production build.
+
+## Manual-control ownership
+
+The joystick view shows the reported pilot from Hengla's PILOT_SRC telemetry.
+The value expires after one second without a new report and follows LoRa link
+freshness. Missing or invalid data displays unavailable. This is the latest
+reported source identity. A new source's held buttons require release and press
+before triggering a vehicle action. Stop the current manual stream and wait
+one second before enabling the next station. Sending neutral keeps its ownership
+lease alive. Firmware ownership admission and the normal safety gates determine
+which input reaches the vehicle.
