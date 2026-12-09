@@ -91,6 +91,7 @@ int main(int argc, char** argv) {
             LoraSlow slow{};
             slow.wtemp_c = temperature;
             bridgeFrame(frame, reinterpret_cast<const uint8_t*>(&slow), millis());
+            while (s_usb_head != s_usb_tail) drainUsb();
             mavlink_message_t msg{};
             mavlink_status_t status{};
             bool marker = false, water = false;
