@@ -47,6 +47,8 @@ const EMPTY: PadLive = {
 let live: PadLive = EMPTY
 let enabled = false
 let enabledSession: number | undefined
+let enabledPad: { index: number; id: string } | undefined
+let lastTick = 0
 let timer: ReturnType<typeof setInterval> | null = null
 const subs = new Set<() => void>()
 
@@ -63,14 +65,24 @@ function stopControl(sendNeutral: boolean): void {
     void window.bondor.sendManualControl({ ...EMPTY.cmd, session: enabledSession })
   }
   enabledSession = undefined
+  enabledPad = undefined
   notify()
 }
 
 function tick(): void {
+  const now = performance.now()
+  if (enabled && now - lastTick > 200) stopControl(true)
+  lastTick = now
   const link = useTelemetry.getState()
   if (enabled && (!link.status.connected || link.status.session !== enabledSession ||
       (isLoRa(link) && !loRaFresh(link)))) stopControl(false)
-  const pad = navigator.getGamepads().find(Boolean)
+  const pads = navigator.getGamepads()
+  if (enabledPad && !pads.some((p) => p?.connected && p.mapping === 'standard' &&
+      p.index === enabledPad?.index && p.id === enabledPad.id)) stopControl(true)
+  const selectedPad = enabledPad
+  const pad = selectedPad
+    ? pads.find((p) => p && p.index === selectedPad.index && p.id === selectedPad.id)
+    : pads.find((p) => p?.connected && p.mapping === 'standard' && p.axes.length >= 4)
   if (!pad) {
     stopControl(true)
     if (live.connected) {
@@ -135,6 +147,11 @@ export function usePad(hz = 15): PadLive & { enabled: boolean; setEnabled: (v: b
       if (!v) { stopControl(true); return }
       const link = useTelemetry.getState()
       if (!link.status.connected || !live.connected || (isLoRa(link) && !loRaFresh(link))) return
+      const pad = navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard' &&
+        p.axes.length >= 4 && p.id === live.name)
+      if (!pad) return
+      enabledPad = { index: pad.index, id: pad.id }
+      lastTick = performance.now()
       enabled = true
       enabledSession = link.status.session
       notify()
