@@ -74,7 +74,7 @@ export default function JoystickView(): JSX.Element {
               control={
                 <Switch
                   checked={pad.enabled}
-                  disabled={!connected}
+                  disabled={!connected || !pad.connected}
                   onChange={(e) => pad.setEnabled(e.target.checked)}
                 />
               }
@@ -96,7 +96,7 @@ export default function JoystickView(): JSX.Element {
           </Typography>
           {!pad.connected ? (
             <Typography variant="body2" color="text.secondary">
-              Connect a controller and press any button.
+              Connect a controller with a standard gamepad mapping and press any button.
             </Typography>
           ) : (
             <Box

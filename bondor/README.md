@@ -112,3 +112,12 @@ The full Jetson/GCS ↔ AUV contract Bondor speaks is documented in the firmware
 > **third copy** of that contract (after the firmware's `lib/mavlink/` and this repo's duplicate) —
 > when the firmware adds or renumbers a message, update it here too or Bondor will silently drop the
 > new one.
+
+### Joystick control
+
+Control accepts controllers with the browser standard gamepad mapping and four axes.
+The selected controller stays fixed while control is enabled. Controller loss, device
+replacement, link/session loss, stale LoRa telemetry, or a polling delay over 200 ms
+disables control and requires the operator to enable it again. Controller loss and
+polling delays send one neutral frame when the original link is usable. Background
+timer throttling is disabled to maintain the 25 Hz polling cadence.

@@ -10,8 +10,9 @@ const { root } = require('./register.cjs')
 function loadMain() {
   const handlers = new Map(), appEvents = new EventEmitter(), windows = []
   class BrowserWindow extends EventEmitter {
-    constructor() {
+    constructor(options) {
       super(); this.destroyed = false
+      this.options = options
       this.webContents = Object.assign(new EventEmitter(), {
         isDestroyed: () => this.destroyed, send() {}, setWindowOpenHandler() {}
       })
@@ -73,4 +74,11 @@ test('a second window after the last closed reuses one connection and one set of
   assert.equal(m.windows.length, 2)
   assert.equal(m.handlers.size, registered)
   assert.equal(m.handlers.get('bondor:connect'), firstConnect)
+})
+
+
+test('window creation keeps joystick polling active in the background', async t => {
+  const m = loadMain(); t.after(m.restore)
+  await settle()
+  assert.equal(m.windows[0].options.webPreferences.backgroundThrottling, false)
 })
