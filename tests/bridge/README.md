@@ -8,7 +8,8 @@ The cases cover a USB receipt in the slot and across clock wrap, startup without
 a host, DISARM with a full queue, command expiry across an outage, retry until
 receipt with the same transaction ID, fresh stick and heartbeat scheduling,
 duplicate reply fragments, malformed DISARM, wrong-version frames, and the
-absence of cached vehicle heartbeats on loss.
+absence of cached vehicle heartbeats on loss, explicit avionics/propulsion IDs,
+summary pack identity and unavailable-voltage sentinels.
 The fixture measures software behavior. Measure over-the-air delivery and timing
 on the paired hardware.
 

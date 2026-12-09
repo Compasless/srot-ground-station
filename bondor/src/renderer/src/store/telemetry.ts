@@ -241,6 +241,7 @@ let autoParamsRequested = false
 // Same one-shot-per-connection pattern as autoParamsRequested: the board only sends
 // AUTOPILOT_VERSION when asked, so ask once and re-arm on disconnect.
 let autoVersionRequested = false
+let pm1ReportedById = false
 // Param download gap-fill (for lossy links like LoRa): track which indices arrived so
 // we can re-request the missing ones when the stream stalls.
 const seenParamIdx = new Set<number>()
@@ -349,6 +350,8 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'SYS_STATUS': {
+        // Legacy summary fallback is identified by firmware revision. Explicit ID wins.
+        if (pm1ReportedById || state.fwBehaviourRev < 0 || state.fwBehaviourRev >= 18) break
         const rawVoltage = Number(f.voltageBattery)
         const rawCurrent = Number(f.currentBattery)
         const voltage = rawVoltage > 0 && rawVoltage < 65535 ? rawVoltage / 1000 : NaN
@@ -361,16 +364,21 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'BATTERY_STATUS': {
-        const id = Number(f.id) || 0
-        const v = Array.isArray(f.voltages) ? Number(f.voltages[0]) : 0
-        if (v > 0 && v < 65535) {
-          const value = v / 1000
-          if (id === 1) {
-            set({ battVolt2: trackScalar('battVolt2', value, m.ts), lastKnown: { ...state.lastKnown, aux: { value, ts: m.ts } } })
-          } else {
-            set({ battVolt: trackScalar('battVolt', value, m.ts), lastKnown: {
-              ...state.lastKnown, power: { voltage: value, current: state.battCurr, ts: m.ts }
-            } })
+        const id = Number(f.id)
+        const v = Array.isArray(f.voltages) ? Number(f.voltages[0]) : NaN
+        const value = v > 0 && v < 65535 ? v / 1000 : NaN
+        if (id === 1) {
+          set({ battVolt2: trackScalar('battVolt2', value, m.ts) })
+          if (Number.isFinite(value)) {
+            set({ lastKnown: { ...state.lastKnown, aux: { value, ts: m.ts } } })
+          }
+        } else if (id === 0) {
+          pm1ReportedById = true
+          const rawCurrent = Number(f.currentBattery)
+          const current = Number.isFinite(rawCurrent) && rawCurrent >= 0 ? rawCurrent / 100 : NaN
+          set({ battVolt: trackScalar('battVolt', value, m.ts), battCurr: trackScalar('battCurr', current, m.ts) })
+          if (Number.isFinite(value)) {
+            set({ lastKnown: { ...state.lastKnown, power: { voltage: value, current, ts: m.ts } } })
           }
         }
         break
@@ -489,6 +497,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       rpmTimestamps.fill(0)
       autoParamsRequested = false
       autoVersionRequested = false
+      pm1ReportedById = false
       if (paramFlushTimer) clearTimeout(paramFlushTimer)
       paramFlushTimer = null
       pendingParams = {}
