@@ -83,7 +83,37 @@ int main(int argc, char** argv) {
     const std::string name(argv[1]);
     setup();
     host_millis = 100;
-    if (name == "distance_capability") {
+    if (name == "temperature_validity") {
+        auto check = [](uint8_t flags, int8_t temperature, bool expect_temperature) {
+            Serial.outbound.clear();
+            LoraTelem frame{};
+            frame.flags = flags | LT_FLAG_SLOW;
+            LoraSlow slow{};
+            slow.wtemp_c = temperature;
+            bridgeFrame(frame, reinterpret_cast<const uint8_t*>(&slow), millis());
+            mavlink_message_t msg{};
+            mavlink_status_t status{};
+            bool marker = false, water = false;
+            for (auto byte : Serial.outbound) {
+                if (!mavlink_parse_char(MAVLINK_COMM_0, byte, &msg, &status)) continue;
+                if (msg.msgid != MAVLINK_MSG_ID_NAMED_VALUE_FLOAT) continue;
+                mavlink_named_value_float_t value;
+                mavlink_msg_named_value_float_decode(&msg, &value);
+                if (!strncmp(value.name, "LORA_VALID", 10)) {
+                    marker = true;
+                    assert((int)value.value == flags);
+                }
+                if (!strncmp(value.name, "WTEMP", 10)) {
+                    water = true;
+                    assert(value.value == temperature);
+                }
+            }
+            assert(marker && water == expect_temperature);
+        };
+        check(LT_FLAG_TEMP_VALID, 24, true);
+        check(LT_FLAG_TEMP_VALID, INT8_MIN, false);
+        check(LT_FLAG_DEPTH_VALID, 24, false);
+    } else if (name == "distance_capability") {
         usb(heartbeat());
         beaconFrame(1);
         Serial.outbound.clear();

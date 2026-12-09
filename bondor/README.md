@@ -121,3 +121,13 @@ replacement, link/session loss, stale LoRa telemetry, or a polling delay over 20
 disables control and requires the operator to enable it again. Controller loss and
 polling delays send one neutral frame when the original link is usable. Background
 timer throttling is disabled to maintain the 25 Hz polling cadence.
+
+### Telemetry freshness
+
+Live named measurements expire after 3 seconds without a new sample, independently
+of heartbeat freshness. Retained last-known depth, water, attitude and battery readings
+keep their timestamps and stale labels. Transport diagnostics remain available for
+link classification while the separate radio-frame age gates control authority.
+The bridge carries temperature validity as bit 7 of LORA_VALID, depth as bit 4 and
+attitude as bit 5, matching the existing radio flags. Update Bondor with this bridge
+build to display water validity correctly. Invalid temperature sentinels are suppressed.

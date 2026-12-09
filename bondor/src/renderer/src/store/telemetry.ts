@@ -103,6 +103,8 @@ let recStatusSeen = 0
 let statusSequence = 0
 let ackSequence = 0
 let connectionEpoch = 0
+const namedTimestamps = new Map<string, number>()
+const NAMED_STALE_MS = 3000
 
 const recElapsed = (): number => (Date.now() - recT0) / 1000
 
@@ -369,10 +371,12 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         if (!name) break
         const value = Number(f.value)
         const named = { ...state.named, [name]: value }
+        namedTimestamps.set(name, m.ts)
+        if (name === 'WTEMP' && (!Number.isFinite(value) || value <= -128)) delete named.WTEMP
         const legacyFrame = name === 'LORA_RX' && state.named.LORA_HZ === undefined &&
           value > 0 && value !== state.named.LORA_RX
         const newFrame = name === 'LORA_VALID' || legacyFrame
-        if (name === 'LORA_VALID' && !(value & 16)) delete named.WTEMP
+        if (name === 'LORA_VALID' && !(value & 128)) delete named.WTEMP
         const loraLastFrameTs = newFrame ? m.ts : state.loraLastFrameTs
         let lastKnown = state.lastKnown
         if (newFrame) {
@@ -458,6 +462,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     const previous = get().status
     if (!s.connected || s.session !== previous.session) {
       ++connectionEpoch
+      namedTimestamps.clear()
       autoParamsRequested = false
       autoVersionRequested = false
       if (paramFlushTimer) clearTimeout(paramFlushTimer)
@@ -826,6 +831,23 @@ export function wireTelemetry(): void {
   void window.bondor.getStatus().then((s) => {
     if (statusEvents === beforeSnapshot) useTelemetry.getState().setStatus(s)
   }).catch(() => { /* no snapshot: keep the disconnected initial state */ })
+
+  // Live measurements expire independently of a healthy heartbeat. Keep transport
+  // diagnostics for link classification; loraLastFrameTs separately gates authority.
+  setInterval(() => {
+    const state = useTelemetry.getState()
+    const now = Date.now()
+    const expired = [...namedTimestamps].filter(([name, stamp]) =>
+      !name.startsWith('LORA_') && !['USB_RX', 'UP_TX', 'UL_RX', 'UL_DROP'].includes(name) &&
+      now - stamp >= NAMED_STALE_MS)
+    if (!expired.length) return
+    const named = { ...state.named }
+    for (const [name] of expired) {
+      delete named[name]
+      namedTimestamps.delete(name)
+    }
+    useTelemetry.setState({ named })
+  }, 250)
 
   // Param download gap-filler: if the list request left gaps (dropped frames over a
   // lossy LoRa link) and the stream has stalled, re-request the missing indices. Self-

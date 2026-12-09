@@ -231,7 +231,7 @@ static void bridgeFrame(const LoraTelem& t, const uint8_t* extra, uint32_t now) 
     mavlink_msg_vfr_hud_pack(SYS_ID, COMP_ID, &msg, 0, 0, heading, 0, -(t.depth_cm / 100.0f), 0);
     txMsg(msg);
   }
-  named("LORA_VALID", t.flags & (LT_FLAG_DEPTH_VALID | LT_FLAG_ATT_VALID), now);
+  named("LORA_VALID", t.flags & (LT_FLAG_DEPTH_VALID | LT_FLAG_ATT_VALID | LT_FLAG_TEMP_VALID), now);
 
   if (!(t.flags & LT_FLAG_SLOW)) return;
   LoraSlow slow;
@@ -248,7 +248,7 @@ static void bridgeFrame(const LoraTelem& t, const uint8_t* extra, uint32_t now) 
       MAV_BATTERY_CHARGE_STATE_UNDEFINED, volts_ext, 0, 0);
     txMsg(msg);
   }
-  if (t.flags & LT_FLAG_TEMP_VALID) named("WTEMP", slow.wtemp_c, now);
+  if ((t.flags & LT_FLAG_TEMP_VALID) && slow.wtemp_c != INT8_MIN) named("WTEMP", slow.wtemp_c, now);
   named("LEAK", (t.flags & LT_FLAG_LEAK) != 0, now);
   named("KILL", (t.flags & LT_FLAG_KILL) != 0, now);
   if (t.flags & LT_FLAG_THR_LINK) {

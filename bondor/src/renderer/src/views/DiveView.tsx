@@ -113,7 +113,7 @@ export default function DiveView(): JSX.Element {
     measurementsLive && !!sample && sample.ts >= t.sessionStartedAt && now - sample.ts < 2500
   const attitudeLive = isCurrent(attitude) && (flags === undefined || !!(flags & 32))
   const depthLive = isCurrent(depth) && (flags === undefined || !!(flags & 16))
-  const waterLive = isCurrent(water) && (flags === undefined || !!(flags & 16))
+  const waterLive = isCurrent(water) && (flags === undefined || !!(flags & 128))
   const heldLabel = (sample: { ts: number } | undefined, live: boolean): string | undefined =>
     sample && !live ? 'Last known' : undefined
 
