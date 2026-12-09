@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 HERE = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
@@ -12,7 +13,7 @@ args = parser.parse_args()
 root = args.source.resolve()
 
 with tempfile.TemporaryDirectory(prefix="bondor-bridge-") as directory:
-    binary = Path(directory) / "usb_slot"
+    binary = Path(directory) / ("usb_slot.exe" if sys.platform == "win32" else "usb_slot")
     subprocess.run([
         "g++", "-std=c++17", "-O0", "-g", "-Wno-address-of-packed-member",
         "-I" + str(HERE / "shim"), "-I" + str(root / "src"),
@@ -23,6 +24,7 @@ with tempfile.TemporaryDirectory(prefix="bondor-bridge-") as directory:
         "new_usb_next_tick", "new_usb_across_wrap", "no_host", "full_disarm",
         "recover_discards_arm", "retry_receipt", "latest_sticks", "reply_retry", "no_cached_heartbeat",
         "malformed_disarm", "wrong_radio_version", "distance_capability", "temperature_validity",
+        "battery_roles",
     ]
     failed = 0
     for case in cases:

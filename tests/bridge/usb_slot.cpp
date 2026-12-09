@@ -83,7 +83,43 @@ int main(int argc, char** argv) {
     const std::string name(argv[1]);
     setup();
     host_millis = 100;
-    if (name == "temperature_validity") {
+    if (name == "battery_roles") {
+        for (bool present : {false, true}) {
+            Serial.outbound.clear();
+            LoraTelem frame{};
+            frame.flags = LT_FLAG_SLOW;
+            LoraSlow slow{};
+            slow.batt_mv = present ? 12000 : 0;
+            slow.aux_mv = present ? 16000 : 0;
+            slow.curr_ca = 150;
+            bridgeFrame(frame, reinterpret_cast<const uint8_t*>(&slow), millis());
+            while (s_usb_head != s_usb_tail) drainUsb();
+            mavlink_message_t message{};
+            mavlink_status_t status{};
+            unsigned packs = 0, summaries = 0;
+            for (auto byte : Serial.outbound) {
+                if (!mavlink_parse_char(MAVLINK_COMM_0, byte, &message, &status)) continue;
+                if (message.msgid == MAVLINK_MSG_ID_BATTERY_STATUS) {
+                    mavlink_battery_status_t battery;
+                    mavlink_msg_battery_status_decode(&message, &battery);
+                    assert(battery.id == packs++ && summaries == 0);
+                    assert(battery.battery_function == (battery.id == 0 ? MAV_BATTERY_FUNCTION_AVIONICS
+                                                                                       : MAV_BATTERY_FUNCTION_PROPULSION));
+                    assert(battery.voltages[0] == (present ? (battery.id == 0 ? 12000 : 16000) : UINT16_MAX));
+                    assert(battery.current_battery == (battery.id == 0 ? 150 : -1));
+                }
+                if (message.msgid == MAVLINK_MSG_ID_SYS_STATUS) {
+                    mavlink_sys_status_t summary;
+                    mavlink_msg_sys_status_decode(&message, &summary);
+                    assert(packs == 2);
+                    assert(summary.voltage_battery == (present ? 16000 : UINT16_MAX));
+                    assert(summary.current_battery == -1);
+                    ++summaries;
+                }
+            }
+            assert(packs == 2 && summaries == 1);
+        }
+    } else if (name == "temperature_validity") {
         auto check = [](uint8_t flags, int8_t temperature, bool expect_temperature) {
             Serial.outbound.clear();
             LoraTelem frame{};

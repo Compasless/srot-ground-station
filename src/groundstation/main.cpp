@@ -238,18 +238,22 @@ static void bridgeFrame(const LoraTelem& t, const uint8_t* extra, uint32_t now) 
   if (!(t.flags & LT_FLAG_SLOW)) return;
   LoraSlow slow;
   memcpy(&slow, extra, sizeof(slow));
-  mavlink_msg_sys_status_pack(SYS_ID, COMP_ID, &msg, 0, 0, 0, 0, slow.batt_mv,
-                             slow.curr_ca, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-  txMsg(msg);
-  if (slow.aux_mv) {
-    uint16_t volts[10] = {slow.aux_mv};
+  // Explicit pack identities precede the summary, including unknown pack values.
+  for (uint8_t id = 0; id < 2; ++id) {
+    uint16_t volts[10] = {id == 0 ? slow.batt_mv : slow.aux_mv};
+    if (!volts[0]) volts[0] = UINT16_MAX;
     for (unsigned i = 1; i < 10; ++i) volts[i] = UINT16_MAX;
     uint16_t volts_ext[4]{};
-    mavlink_msg_battery_status_pack(SYS_ID, COMP_ID, &msg, 1, MAV_BATTERY_FUNCTION_ALL,
-      MAV_BATTERY_TYPE_UNKNOWN, INT16_MAX, volts, -1, -1, -1, -1, 0,
+    mavlink_msg_battery_status_pack(SYS_ID, COMP_ID, &msg, id,
+      id == 0 ? MAV_BATTERY_FUNCTION_AVIONICS : MAV_BATTERY_FUNCTION_PROPULSION,
+      MAV_BATTERY_TYPE_UNKNOWN, INT16_MAX, volts, id == 0 ? slow.curr_ca : -1, -1, -1, -1, 0,
       MAV_BATTERY_CHARGE_STATE_UNDEFINED, volts_ext, 0, 0);
     txMsg(msg);
   }
+  mavlink_msg_sys_status_pack(SYS_ID, COMP_ID, &msg, 0, 0, 0, 0,
+                             slow.aux_mv ? slow.aux_mv : UINT16_MAX,
+                             -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  txMsg(msg);
   if ((t.flags & LT_FLAG_TEMP_VALID) && slow.wtemp_c != INT8_MIN) named("WTEMP", slow.wtemp_c, now);
   named("LEAK", (t.flags & LT_FLAG_LEAK) != 0, now);
   named("KILL", (t.flags & LT_FLAG_KILL) != 0, now);
