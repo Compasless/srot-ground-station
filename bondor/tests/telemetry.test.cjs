@@ -12,7 +12,7 @@ function fixture(t) {
   const sends = []
   global.window = { bondor: {
     sendCommandLong: async command => { sends.push(command) },
-    sendParamSet: async row => { sends.push(row) }, requestParamList: async () => {},
+    sendParamSet: async row => { sends.push(row) }, requestParamList: async () => { sends.push('parameter-list') },
     requestParamReadIndex: async () => {}, onMessage: () => {}, onStatus: () => {},
     getStatus: async () => ({ connected: true, kind: 'udp', session: 1 })
   } }
@@ -471,4 +471,26 @@ test('reported pilot tolerates one-Hz radio ownership updates while the radio st
   t.mock.timers.tick(500)
   radio()
   assert.equal(module.reportedPilotSource(), undefined)
+})
+
+test('live heartbeats retry lost discovery and stop after version and parameter replies', t => {
+  const { store, sends } = fixture(t)
+  const heartbeat = () => store.getState().ingest(message('HEARTBEAT', { baseMode: 0, customMode: 19 }))
+  heartbeat()
+  const first = sends.length
+  assert.equal(first, 2)
+  t.mock.timers.tick(4999)
+  heartbeat()
+  assert.equal(sends.length, first)
+  t.mock.timers.tick(1)
+  heartbeat()
+  assert.equal(sends.length, first * 2)
+  store.getState().ingest(message('AUTOPILOT_VERSION', { middlewareSwVersion: 20 }))
+  store.getState().ingest(message('PARAM_VALUE', { paramId: 'FRAME_CLASS', paramValue: 4, paramCount: 241, paramIndex: 0 }))
+  t.mock.timers.tick(10000)
+  heartbeat()
+  assert.equal(sends.length, first * 2)
+  store.getState().setStatus({ connected: true, kind: 'serial', session: 2 })
+  store.getState().ingest(message('HEARTBEAT', { baseMode: 0, customMode: 19 }, 2))
+  assert.equal(sends.length, first * 3)
 })

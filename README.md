@@ -136,6 +136,10 @@ the control-plane return path. The radio packet layout and stored tuning survive
 
 The bridge reports `KILL=NaN` when the compact frame has no fresh propulsion
 power-board voltage. A missing Hall source must display unknown kill state.
+Bondor retries unanswered firmware-version and initial parameter-list discovery
+every five seconds while vehicle heartbeats arrive. A received version and the
+first parameter response stop their respective startup retries. Reconnection
+starts fresh discovery. Existing parameter gap recovery handles a partial list.
 
 Hengla revision 19 supports Bondor-only MANUAL, STABILIZE, ACRO, DEPTH_HOLD and
 motor tests with the default companion identity configured. A companion seen

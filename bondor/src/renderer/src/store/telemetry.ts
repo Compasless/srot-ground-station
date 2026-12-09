@@ -237,10 +237,8 @@ const MSG_ID_AUTOPILOT_VERSION = 148
 let pendingParams: Record<string, number> = {}
 let pendingParamCount = 0
 let paramFlushTimer: ReturnType<typeof setTimeout> | null = null
-let autoParamsRequested = false
-// Same one-shot-per-connection pattern as autoParamsRequested: the board only sends
-// AUTOPILOT_VERSION when asked, so ask once and re-arm on disconnect.
-let autoVersionRequested = false
+let autoParamsRequestedAt: number | null = null
+let autoVersionRequestedAt: number | null = null
 let pm1ReportedById = false
 // Param download gap-fill (for lossy links like LoRa): track which indices arrived so
 // we can re-request the missing ones when the stream stalls.
@@ -305,16 +303,15 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
           armed: (Number(f.baseMode) & MAV_MODE_FLAG_SAFETY_ARMED) !== 0,
           mode: Number(f.customMode)
         })
-        // Auto-load parameters once per fresh connection.
-        if (!autoParamsRequested && get().paramCount === 0) {
-          autoParamsRequested = true
+        // Retry unanswered discovery on live heartbeats, including after renderer reload.
+        if (get().paramCount === 0 && (autoParamsRequestedAt === null ||
+            m.ts < autoParamsRequestedAt || m.ts - autoParamsRequestedAt >= 5000)) {
+          autoParamsRequestedAt = m.ts
           get().requestParams()
         }
-        // Ask once per connection which firmware behaviour this hull is running. The
-        // board only sends AUTOPILOT_VERSION on request, and a rev the operator never
-        // sees is a rev they cannot act on.
-        if (!autoVersionRequested) {
-          autoVersionRequested = true
+        if (get().fwBehaviourRev < 0 && (autoVersionRequestedAt === null ||
+            m.ts < autoVersionRequestedAt || m.ts - autoVersionRequestedAt >= 5000)) {
+          autoVersionRequestedAt = m.ts
           get().sendCommand(MAV_CMD.REQUEST_MESSAGE, [MSG_ID_AUTOPILOT_VERSION])
         }
         break
@@ -495,8 +492,8 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       namedTimestamps.clear()
       liveTimestamps.clear()
       rpmTimestamps.fill(0)
-      autoParamsRequested = false
-      autoVersionRequested = false
+      autoParamsRequestedAt = null
+      autoVersionRequestedAt = null
       pm1ReportedById = false
       if (paramFlushTimer) clearTimeout(paramFlushTimer)
       paramFlushTimer = null
