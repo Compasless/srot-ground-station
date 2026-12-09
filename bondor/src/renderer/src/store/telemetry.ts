@@ -105,6 +105,17 @@ let ackSequence = 0
 let connectionEpoch = 0
 const namedTimestamps = new Map<string, number>()
 const NAMED_STALE_MS = 3000
+const liveScalarFields = ['roll', 'pitch', 'yaw', 'rollspeed', 'pitchspeed', 'yawspeed',
+  'depth', 'battVolt', 'battVolt2', 'battCurr'] as const
+type LiveScalar = typeof liveScalarFields[number]
+const liveTimestamps = new Map<LiveScalar, number>()
+const rpmTimestamps = new Array<number>(8).fill(0)
+
+function trackScalar(field: LiveScalar, value: number, stamp: number): number {
+  if (Number.isFinite(value)) liveTimestamps.set(field, stamp)
+  else liveTimestamps.delete(field)
+  return Number.isFinite(value) ? value : NaN
+}
 
 const recElapsed = (): number => (Date.now() - recT0) / 1000
 
@@ -259,17 +270,17 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   lastKnown: { radio: {} },
   armed: false,
   mode: FlightMode.MANUAL,
-  roll: 0,
-  pitch: 0,
-  yaw: 0,
-  rollspeed: 0,
-  pitchspeed: 0,
-  yawspeed: 0,
-  depth: 0,
-  battVolt: 0,
-  battVolt2: 0,
-  battCurr: 0,
-  rpm: new Array(8).fill(0),
+  roll: NaN,
+  pitch: NaN,
+  yaw: NaN,
+  rollspeed: NaN,
+  pitchspeed: NaN,
+  yawspeed: NaN,
+  depth: NaN,
+  battVolt: NaN,
+  battVolt2: NaN,
+  battCurr: NaN,
+  rpm: new Array(8).fill(NaN),
   named: {},
   fwBehaviourRev: -1,
   statusText: [],
@@ -319,25 +330,31 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         const yaw = Number(f.yaw)
         if (![roll, pitch, yaw].every(Number.isFinite)) break
         set({
-          roll, pitch, yaw,
+          roll: trackScalar('roll', roll, m.ts),
+          pitch: trackScalar('pitch', pitch, m.ts),
+          yaw: trackScalar('yaw', yaw, m.ts),
           lastKnown: { ...state.lastKnown, attitude: { roll, pitch, yaw, ts: m.ts } },
-          rollspeed: Number(f.rollspeed),
-          pitchspeed: Number(f.pitchspeed),
-          yawspeed: Number(f.yawspeed)
+          rollspeed: trackScalar('rollspeed', Number(f.rollspeed), m.ts),
+          pitchspeed: trackScalar('pitchspeed', Number(f.pitchspeed), m.ts),
+          yawspeed: trackScalar('yawspeed', Number(f.yawspeed), m.ts)
         })
         break
       }
       case 'VFR_HUD': {
         const depth = -Number(f.alt) // the wire uses negative altitude below the surface
+        set({ depth: trackScalar('depth', depth, m.ts) })
         if (Number.isFinite(depth)) {
-          set({ depth, lastKnown: { ...state.lastKnown, depth: { value: depth, ts: m.ts } } })
+          set({ lastKnown: { ...state.lastKnown, depth: { value: depth, ts: m.ts } } })
         }
         break
       }
       case 'SYS_STATUS': {
-        const voltage = Number(f.voltageBattery) / 1000
-        const current = Number(f.currentBattery) / 100
-        set({ battVolt: voltage, battCurr: current })
+        const rawVoltage = Number(f.voltageBattery)
+        const rawCurrent = Number(f.currentBattery)
+        const voltage = rawVoltage > 0 && rawVoltage < 65535 ? rawVoltage / 1000 : NaN
+        const current = Number.isFinite(rawCurrent) && rawCurrent >= 0 ? rawCurrent / 100 : NaN
+        set({ battVolt: trackScalar('battVolt', voltage, m.ts),
+              battCurr: trackScalar('battCurr', current, m.ts) })
         if (Number.isFinite(voltage) && voltage > 0 && voltage < 65.535) {
           set({ lastKnown: { ...state.lastKnown, power: { voltage, current, ts: m.ts } } })
         }
@@ -349,9 +366,9 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         if (v > 0 && v < 65535) {
           const value = v / 1000
           if (id === 1) {
-            set({ battVolt2: value, lastKnown: { ...state.lastKnown, aux: { value, ts: m.ts } } })
+            set({ battVolt2: trackScalar('battVolt2', value, m.ts), lastKnown: { ...state.lastKnown, aux: { value, ts: m.ts } } })
           } else {
-            set({ battVolt: value, lastKnown: {
+            set({ battVolt: trackScalar('battVolt', value, m.ts), lastKnown: {
               ...state.lastKnown, power: { voltage: value, current: state.battCurr, ts: m.ts }
             } })
           }
@@ -359,10 +376,15 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'ESC_STATUS': {
-        const start = Number(f.index) || 0
+        const start = Number(f.index)
+        if (!Number.isInteger(start) || start < 0 || start >= 8) break
         const rpm = [...get().rpm]
         const arr = Array.isArray(f.rpm) ? f.rpm : []
-        for (let i = 0; i < arr.length && start + i < rpm.length; i++) rpm[start + i] = Number(arr[i])
+        for (let i = 0; i < arr.length && start + i < rpm.length; i++) {
+          const value = Number(arr[i])
+          rpm[start + i] = Number.isFinite(value) ? value : NaN
+          rpmTimestamps[start + i] = Number.isFinite(value) ? m.ts : 0
+        }
         set({ rpm })
         break
       }
@@ -463,6 +485,8 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     if (!s.connected || s.session !== previous.session) {
       ++connectionEpoch
       namedTimestamps.clear()
+      liveTimestamps.clear()
+      rpmTimestamps.fill(0)
       autoParamsRequested = false
       autoVersionRequested = false
       if (paramFlushTimer) clearTimeout(paramFlushTimer)
@@ -480,9 +504,9 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       set({
         fwBehaviourRev: -1, lastHeartbeatTs: 0, loraLastFrameTs: 0, distanceCapTs: 0, moveTokenCapTs: 0,
         sessionStartedAt: Date.now(), armed: false,
-        mode: FlightMode.MANUAL, roll: 0, pitch: 0, yaw: 0,
-        rollspeed: 0, pitchspeed: 0, yawspeed: 0, depth: 0,
-        battVolt: 0, battVolt2: 0, battCurr: 0, rpm: new Array(8).fill(0),
+        mode: FlightMode.MANUAL, roll: NaN, pitch: NaN, yaw: NaN,
+        rollspeed: NaN, pitchspeed: NaN, yawspeed: NaN, depth: NaN,
+        battVolt: NaN, battVolt2: NaN, battCurr: NaN, rpm: new Array(8).fill(NaN),
         named: {}, paramValues: {}, paramCount: 0, statusText: s.connected ? [] : get().statusText, acks: []
       })
     }
@@ -553,7 +577,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     for (const r of recRows) for (const k of Object.keys(r)) cols.add(k)
     const keys = Array.from(cols)
     const lines = [keys.join(',')]
-    for (const r of recRows) lines.push(keys.map((c) => (r[c] ?? '')).join(','))
+    for (const r of recRows) lines.push(keys.map((c) => Number.isFinite(r[c]) ? r[c] : '').join(','))
     return lines.join('\n')
   },
 
@@ -840,13 +864,26 @@ export function wireTelemetry(): void {
     const expired = [...namedTimestamps].filter(([name, stamp]) =>
       !name.startsWith('LORA_') && !['USB_RX', 'UP_TX', 'UL_RX', 'UL_DROP'].includes(name) &&
       now - stamp >= NAMED_STALE_MS)
-    if (!expired.length) return
-    const named = { ...state.named }
-    for (const [name] of expired) {
-      delete named[name]
-      namedTimestamps.delete(name)
+    const updates: Partial<TelemetryState> = {}
+    if (expired.length) {
+      const named = { ...state.named }
+      for (const [name] of expired) {
+        delete named[name]
+        namedTimestamps.delete(name)
+      }
+      updates.named = named
     }
-    useTelemetry.setState({ named })
+    for (const field of liveScalarFields) {
+      const stamp = liveTimestamps.get(field)
+      if (Number.isFinite(state[field]) && (stamp === undefined || now - stamp >= NAMED_STALE_MS)) {
+        updates[field] = NaN
+        liveTimestamps.delete(field)
+      }
+    }
+    if (state.rpm.some((value, i) => Number.isFinite(value) && now - rpmTimestamps[i] >= NAMED_STALE_MS)) {
+      updates.rpm = state.rpm.map((value, i) => now - rpmTimestamps[i] >= NAMED_STALE_MS ? NaN : value)
+    }
+    if (Object.keys(updates).length) useTelemetry.setState(updates)
   }, 250)
 
   // Param download gap-filler: if the list request left gaps (dropped frames over a

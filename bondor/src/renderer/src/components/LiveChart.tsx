@@ -76,11 +76,14 @@ export default function LiveChart({
         <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
           <line x1={0} y1={y(0)} x2={W} y2={y(0)} stroke={theme.palette.divider} strokeWidth={1} />
           {series.map((s) => {
-            const pts = data
-              .map((row, i) => (Number.isFinite(row[s.key]) ? `${x(i)},${y(row[s.key])}` : ''))
-              .filter(Boolean)
-              .join(' ')
-            return <polyline key={s.key} points={pts} fill="none" stroke={s.color} strokeWidth={1.6} />
+            let move = true
+            const path = data.map((row, i) => {
+              if (!Number.isFinite(row[s.key])) { move = true; return '' }
+              const point = `${move ? 'M' : 'L'}${x(i)},${y(row[s.key])}`
+              move = false
+              return point
+            }).join(' ')
+            return <path key={s.key} d={path} fill="none" stroke={s.color} strokeWidth={1.6} />
           })}
         </svg>
       </Box>
@@ -89,7 +92,7 @@ export default function LiveChart({
           <Stack key={s.key} direction="row" spacing={0.5} alignItems="center">
             <Box sx={{ width: 12, height: 3, bgcolor: s.color, borderRadius: 2 }} />
             <Typography variant="caption" color="text.secondary">
-              {s.label} {data.length ? (data[data.length - 1][s.key] ?? 0).toFixed(2) : '—'}
+              {s.label} {data.length && Number.isFinite(data[data.length - 1][s.key]) ? data[data.length - 1][s.key].toFixed(2) : '—'}
             </Typography>
           </Stack>
         ))}

@@ -69,3 +69,30 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+
+  bondor:
+    name: Bondor tests, types and production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: bondor
+    steps:
+      - name: Check out the proposed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up the test runtime
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: bondor/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Run desktop regressions
+        run: npm test
+      - name: Check main and renderer types
+        run: npm run typecheck
+      - name: Build the desktop application
+        run: npm run build

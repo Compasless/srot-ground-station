@@ -133,3 +133,10 @@ attitude as bit 5, matching the existing radio flags. Update Bondor with this br
 build to display water validity correctly. Invalid temperature sentinels are suppressed.
 
 The bridge zero-pads all ten MAVLink named-value name bytes before packing.
+
+Live scalar readings and each RPM channel also expire after 3 seconds without
+their own sample. A fresh zero remains a real zero, while absent values render
+as an em dash. Charts break across missing samples and CSV cells stay empty.
+These rules apply independently of heartbeat or another RPM bank continuing.
+
+GitHub CI runs the Bondor regressions, both TypeScript checks and production build.

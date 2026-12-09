@@ -33,6 +33,8 @@ export default function ModesView(): JSX.Element {
   const setMode = useTelemetry((s) => s.setMode)
   const acks = useTelemetry((s) => s.acks)
   const connected = useTelemetry((s) => s.status.connected)
+  const moveState = useTelemetry((s) => s.named.MV_STATE)
+  const moveProgress = useTelemetry((s) => s.named.MV_PROG)
 
   const [type, setType] = useState<MoveType>(MoveType.FORWARD)
   const [primary, setPrimary] = useState('3')
@@ -169,8 +171,8 @@ export default function ModesView(): JSX.Element {
           </Stack>
           <Box sx={{ mt: 2 }}>
             <Typography variant="caption" color="text.secondary">
-              Live: MV_STATE {useTelemetry.getState().named['MV_STATE'] ?? '—'} · MV_PROG{' '}
-              {(useTelemetry.getState().named['MV_PROG'] ?? 0).toFixed?.(2) ?? '—'}
+              Live: MV_STATE {moveState ?? '—'} · MV_PROG{' '}
+              {moveProgress?.toFixed(2) ?? '—'}
             </Typography>
           </Box>
         </CardContent>
