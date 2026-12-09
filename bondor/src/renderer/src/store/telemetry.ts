@@ -882,7 +882,7 @@ export function wireTelemetry(): void {
     const now = Date.now()
     const expired = [...namedTimestamps].filter(([name, stamp]) =>
       !name.startsWith('LORA_') && !['USB_RX', 'UP_TX', 'UL_RX', 'UL_DROP'].includes(name) &&
-      now - stamp >= NAMED_STALE_MS)
+      now - stamp >= (name === 'FRAME_ACT' ? 15000 : NAMED_STALE_MS))
     const updates: Partial<TelemetryState> = {}
     if (expired.length) {
       const named = { ...state.named }

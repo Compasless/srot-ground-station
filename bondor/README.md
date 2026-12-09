@@ -7,7 +7,19 @@ autotune, LoRa black-box telemetry). Clean Material Design 3 UI (light-purple, d
 It is an **Electron desktop app** (native UDP + serial, no bridge) with a React + MUI UI. The same
 UI is written to be web-buildable later behind a transport shim.
 
+## Torpedo 7 drive configuration
+
+The owner-numbered torpedo uses `FRAME_CLASS=4` with paired Hengla revision 20
+and Pico protocol 3. Setup and Dive label M1 bow depth CCW, M2 bow sway CW,
+M3 stern sway CCW, M4 stern depth CW, M5 stern axial CCW, M6 starboard roll CCW
+and M7 port roll CW. M8 is disabled by firmware and omitted for the active frame.
+Displays follow `FRAME_ACT`, so a saved selection awaiting reboot keeps the
+currently running map. Active frame reports expire after 15 seconds to cover
+the bounded five-second LoRa metadata cadence. Motor tests wait for an active
+frame report on revision 20 and retain the normal arming and link-freshness gates.
+
 ## Stack
+
 - **Electron** (main process = MAVLink IO over UDP via `node-mavlink`; serial/LoRa added in Phase 6)
 - **React + TypeScript + MUI (Material 3)** renderer, `zustand` telemetry store
 - **electron-vite** build/dev tooling

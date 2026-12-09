@@ -22,6 +22,20 @@ function fixture(t) {
   t.after(() => { store.getState().stopRecording(); t.mock.timers.reset(); delete global.window })
   return { module, store, sends }
 }
+
+test('active frame survives the five-second LoRa cadence and expires or clears on reconnect', async t => {
+  const { store, module } = fixture(t)
+  module.wireTelemetry()
+  await Promise.resolve()
+  store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'FRAME_ACT', value: 4 }))
+  t.mock.timers.tick(6000)
+  assert.equal(store.getState().named.FRAME_ACT, 4)
+  t.mock.timers.tick(9250)
+  assert.equal(store.getState().named.FRAME_ACT, undefined)
+  store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'FRAME_ACT', value: 4 }))
+  store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
+  assert.equal(store.getState().named.FRAME_ACT, undefined)
+})
 async function advance(t, count = 120, step = 1000) {
   for (let n = 0; n < count; n++) { t.mock.timers.tick(step); await Promise.resolve() }
 }

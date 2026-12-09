@@ -14,6 +14,7 @@ import {
 } from '@mui/material'
 import { isLoRa, loRaFresh, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
 import { motorTestHold } from '../utils/motorTestHold'
+import { knownThrusterFrame, thrusterRoles } from '../metadata/thrusterFrames'
 import { ParamGroups } from '../components/ParamControls'
 import { MAV_CMD, FlightMode } from '../../../shared/protocol'
 
@@ -109,13 +110,19 @@ function MotorsTab(): JSX.Element {
   const arm = useTelemetry((s) => s.arm)
   const setMode = useTelemetry((s) => s.setMode)
   const connected = useTelemetry((s) => s.status.connected)
+  const activeFrame = useTelemetry((s) => s.named.FRAME_ACT)
+  const requestedFrame = useTelemetry((s) => s.paramValues.FRAME_CLASS)
+  const revision = useTelemetry((s) => s.fwBehaviourRev)
+  const roles = thrusterRoles(activeFrame)
+  const frameReady = knownThrusterFrame(activeFrame) || (revision >= 0 && revision < 20)
   const [throttle, setThrottle] = useState(15)
   const [test] = useState(() => motorTestHold(
     () => {
       const link = useTelemetry.getState()
       return {
         session: link.status.session,
-        ready: link.status.connected && link.armed && (!isLoRa(link) || loRaFresh(link))
+        ready: link.status.connected && link.armed && (!isLoRa(link) || loRaFresh(link)) &&
+          (knownThrusterFrame(link.named.FRAME_ACT) || (link.fwBehaviourRev >= 0 && link.fwBehaviourRev < 20))
       }
     },
     (motor, percent, session) => void window.bondor.sendCommandLong({
@@ -136,6 +143,10 @@ function MotorsTab(): JSX.Element {
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 720 }}>
+      {!frameReady && <Alert severity="warning">Waiting for the active thruster frame from SROT.</Alert>}
+      {activeFrame !== undefined && requestedFrame !== undefined && activeFrame !== requestedFrame &&
+        <Alert severity="warning">Frame selection is pending reboot. Motor tests use active frame {activeFrame}.</Alert>}
+      {activeFrame === 4 && <Alert severity="info">Torpedo 7 active. M8 is disabled. Verify each thrust direction before water testing.</Alert>}
       <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
         <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>
           {armed ? 'Disarm' : 'Arm'}
@@ -158,11 +169,11 @@ function MotorsTab(): JSX.Element {
           </Typography>
           <Slider value={throttle} onChange={(_e, v) => setThrottle(v as number)} min={0} max={50} valueLabelDisplay="auto" sx={{ maxWidth: 300 }} />
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1.5, mt: 1 }}>
-            {Array.from({ length: 8 }, (_, i) => (
+            {roles.map((role, i) => (
               <Button
                 key={i}
                 variant="outlined"
-                disabled={!armed || !connected}
+                disabled={!armed || !connected || !frameReady}
                 onPointerDown={(event) => { if (event.isPrimary && event.button === 0) test.start(i + 1, throttle) }}
                 onPointerUp={test.stop}
                 onPointerLeave={test.stop}
@@ -170,6 +181,7 @@ function MotorsTab(): JSX.Element {
                 sx={{ flexDirection: 'column', py: 1, lineHeight: 1.3 }}
               >
                 <Typography variant="button" component="span">M{i + 1}</Typography>
+                {role && <Typography variant="caption" component="span">{role}</Typography>}
                 <MotorRpm index={i} />
               </Button>
             ))}
