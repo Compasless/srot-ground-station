@@ -313,10 +313,10 @@ export default function DiveView(): JSX.Element {
                     sx={{
                       fontWeight: 600,
                       fontVariantNumeric: 'tabular-nums',
-                      color: r === 0 ? 'text.disabled' : r < 0 ? 'warning.main' : 'text.primary'
+                      color: !Number.isFinite(r) || r === 0 ? 'text.disabled' : r < 0 ? 'warning.main' : 'text.primary'
                     }}
                   >
-                    {r}
+                    {Number.isFinite(r) ? r : '—'}
                   </Typography>
                 </Box>
               ))}

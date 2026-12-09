@@ -89,13 +89,13 @@ function SensorsTab(): JSX.Element {
 // MotorsTab would re-render the whole tab (and its buttons/slider) at telemetry rate.
 function MotorRpm({ index }: { index: number }): JSX.Element {
   const t = useThrottledTelemetry(10)
-  const v = Math.round(t.rpm[index] ?? 0)
+  const v = Math.round(t.rpm[index])
   return (
     <Typography
       variant="body2"
-      sx={{ fontVariantNumeric: 'tabular-nums', color: v === 0 ? 'text.disabled' : v < 0 ? 'warning.main' : 'success.main' }}
+      sx={{ fontVariantNumeric: 'tabular-nums', color: !Number.isFinite(v) || v === 0 ? 'text.disabled' : v < 0 ? 'warning.main' : 'success.main' }}
     >
-      {v}
+      {Number.isFinite(v) ? v : '—'}
       <Typography component="span" variant="caption" sx={{ ml: 0.25, color: 'text.secondary' }}>
         rpm
       </Typography>
