@@ -325,7 +325,7 @@ static void sendSlot(uint32_t now) {
   s_slot_pending = false;
   if (!s_usb_seen || now - s_last_usb >= LORA_USB_STALE_MS) return;
   const uint32_t elapsed = now - s_rx_at;
-  expire(s_disarm, now);
+  // Keep the idempotent DISARM transaction alive until the peer acknowledges it.
   expire(s_pending, now);
   while (!s_pending.valid && s_size) {
     s_pending = s_queue[s_head];
