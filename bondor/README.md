@@ -131,3 +131,5 @@ link classification while the separate radio-frame age gates control authority.
 The bridge carries temperature validity as bit 7 of LORA_VALID, depth as bit 4 and
 attitude as bit 5, matching the existing radio flags. Update Bondor with this bridge
 build to display water validity correctly. Invalid temperature sentinels are suppressed.
+
+The bridge zero-pads all ten MAVLink named-value name bytes before packing.

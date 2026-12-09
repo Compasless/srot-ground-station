@@ -81,7 +81,9 @@ static void txMsg(const mavlink_message_t& msg) {
 
 static void named(const char* name, float value, uint32_t now) {
   mavlink_message_t msg;
-  mavlink_msg_named_value_float_pack(SYS_ID, COMP_ID, &msg, now, name, value);
+  char padded[MAVLINK_MSG_NAMED_VALUE_FLOAT_FIELD_NAME_LEN]{};
+  strncpy(padded, name, sizeof(padded));
+  mavlink_msg_named_value_float_pack(SYS_ID, COMP_ID, &msg, now, padded, value);
   txMsg(msg);
 }
 

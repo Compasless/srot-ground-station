@@ -107,6 +107,7 @@ int main(int argc, char** argv) {
                 if (!strncmp(value.name, "WTEMP", 10)) {
                     water = true;
                     assert(value.value == temperature);
+                    for (unsigned i = 5; i < sizeof(value.name); ++i) assert(value.name[i] == 0);
                 }
             }
             assert(marker && water == expect_temperature);
