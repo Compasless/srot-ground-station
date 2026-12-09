@@ -135,7 +135,7 @@ export default function DiveView(): JSX.Element {
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: '1fr 340px' }, height: '100%', minHeight: 0 }}>
       {/* Left: instruments + controls. Scrolls INTERNALLY if it doesn't fit, so the
           command panel is never clipped; the page/tab itself still doesn't scroll. */}
-      <Stack spacing={2} sx={{ minWidth: 0, minHeight: 0, overflowY: 'auto', pr: 0.5 }}>
+      <Stack spacing={2} sx={{ minWidth: 0, minHeight: 0, overflowY: 'auto', pr: 0.5, '& > .MuiCard-root': { flexShrink: 0 } }}>
         <Card>
           <CardContent>
             <Stack direction="row" spacing={3} alignItems="center" flexWrap="wrap" useFlexGap>
