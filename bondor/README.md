@@ -17,6 +17,8 @@ Displays follow `FRAME_ACT`, so a saved selection awaiting reboot keeps the
 currently running map. Active frame reports expire after 15 seconds to cover
 the bounded five-second LoRa metadata cadence. Motor tests wait for an active
 frame report on revision 20 and retain the normal arming and link-freshness gates.
+Drive cards retain their content height while the left instrument column scrolls
+on short windows, keeping wrapped motor labels and controls accessible.
 
 ## Stack
 
