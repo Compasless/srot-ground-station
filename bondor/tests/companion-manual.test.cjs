@@ -60,6 +60,11 @@ test('Dive shows a board pressure fault and suppresses stale telemetry', () => {
   state.named.BARO_HEALT = 3
   assert.match(render(), /Initialization failed/)
   assert.match(render(), /data-warning="true"/)
+  state.named.BARO_INIT = 5
+  assert.match(render(), /Calibration PROM invalid/)
+  assert.doesNotMatch(render(), /Initialization failed/)
+  state.named.BARO_INIT = 2
+  assert.match(render(), /Reset I²C error/)
   state.lastHeartbeatTs = 5000
   assert.doesNotMatch(render(), /Initialization failed/)
 })

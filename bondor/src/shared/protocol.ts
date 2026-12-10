@@ -19,7 +19,7 @@ export const TARGET_SYSTEM_ID = 1
 export const TARGET_COMPONENT_ID = 1
 
 // BARO_HEALT is the truncated NAMED_VALUE_FLOAT name for the firmware fault code.
-export function barometerFault(code: number | undefined): string | undefined {
+export function barometerFault(code: number | undefined, initCode?: number): string | undefined {
   switch (code) {
     case undefined:
     case 0:
@@ -29,7 +29,15 @@ export function barometerFault(code: number | undefined): string | undefined {
     case 2:
       return 'Read failures'
     case 3:
-      return 'Initialization failed'
+      switch (initCode) {
+        case 1: return 'Awaiting pressure'
+        case 2: return 'Reset I²C error'
+        case 3: return 'Calibration PROM I²C error'
+        case 4: return 'Calibration PROM short read'
+        case 5: return 'Calibration PROM invalid'
+        case 6: return 'No valid pressure'
+        default: return 'Initialization failed'
+      }
     default:
       return 'Unknown health code'
   }
