@@ -23,7 +23,7 @@ const MOVES = [
   { v: MoveType.ARC, l: 'Arc', primary: 'duration s', speed: true },
   { v: MoveType.STYLE, l: 'Style', primary: 'count', speed: false },
   { v: MoveType.STOP, l: 'Stop', primary: '', speed: false },
-  { v: MoveType.HOLD, l: 'Hold', primary: '', speed: false },
+  { v: MoveType.HOLD, l: 'Wait (hold depth and heading)', primary: 'duration s', speed: false },
   { v: MoveType.DIST, l: 'Measured distance', primary: 'Signed distance (m)', speed: true }
 ]
 
