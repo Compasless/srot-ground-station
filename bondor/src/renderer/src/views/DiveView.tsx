@@ -117,7 +117,7 @@ export default function DiveView(): JSX.Element {
   const depthLive = isCurrent(depth) && (flags === undefined || !!(flags & 16))
   const waterLive = isCurrent(water) && (flags === undefined || !!(flags & 128))
   const baroSpread = measurementsLive ? t.named.BARO_P2P : undefined
-  const baroFault = measurementsLive ? barometerFault(t.named.BARO_HEALT) : undefined
+  const baroFault = measurementsLive ? barometerFault(t.named.BARO_HEALT, t.named.BARO_INIT) : undefined
   const heldLabel = (sample: { ts: number } | undefined, live: boolean): string | undefined =>
     sample && !live ? 'Last known' : undefined
 
