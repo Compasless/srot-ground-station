@@ -18,6 +18,23 @@ export const FS_GCS_WILDCARD = 0
 export const TARGET_SYSTEM_ID = 1
 export const TARGET_COMPONENT_ID = 1
 
+// BARO_HEALT is the truncated NAMED_VALUE_FLOAT name for the firmware fault code.
+export function barometerFault(code: number | undefined): string | undefined {
+  switch (code) {
+    case undefined:
+    case 0:
+      return undefined
+    case 1:
+      return 'Jitter'
+    case 2:
+      return 'Read failures'
+    case 3:
+      return 'Initialization failed'
+    default:
+      return 'Unknown health code'
+  }
+}
+
 // Flight modes (HEARTBEAT.custom_mode / DO_SET_MODE param2).
 export enum FlightMode {
   STABILIZE = 0,
