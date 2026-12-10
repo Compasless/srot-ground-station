@@ -32,12 +32,12 @@ export function parseTimedMission(text: string): TimedMove[] {
     }
     const type = translation.get(op)
     if (type !== undefined && fields === 3) {
-      const seconds = number('seconds', 0.1, 120)
+      const seconds = number('seconds', 0.1, 55)
       return { op, type, primary: seconds, speed: number('thrust', 0, 1, false), timeout: seconds + 5 }
     }
     if (fields === 2) {
       if (op === 'wait') {
-        const seconds = number('seconds', 0.1, 120)
+        const seconds = number('seconds', 0.1, 55)
         return { op, type: MoveType.HOLD, primary: seconds, speed: 0, timeout: seconds + 5 }
       }
       if (op === 'yaw')

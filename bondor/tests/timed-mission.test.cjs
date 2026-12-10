@@ -16,7 +16,7 @@ test('water-test JSON maps into existing timed moves, including depth and timed 
   assert.equal(plan[0].speed, 0.2)
   assert.ok(plan[4].timeout > plan[4].primary)
   for (const bad of [
-    { op: 'wait', seconds: 0 }, { op: 'depth', meters: -1 }, { op: 'yaw', degrees: false },
+    { op: 'wait', seconds: 0 }, { op: 'wait', seconds: 56 }, { op: 'depth', meters: -1 }, { op: 'yaw', degrees: false },
     { op: 'left', seconds: 2, thrust: 0.2, extra: true }, { op: 'unknown' }
   ]) assert.throws(() => parseTimedMission(file({ op: 'wait', seconds: 5 }, bad)), /Step 2/)
 })
