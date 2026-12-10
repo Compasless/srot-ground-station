@@ -26,7 +26,8 @@ import {
   COMPANION_COMPONENT_ID,
   FS_GCS_WILDCARD,
   GCS_COMPONENT_ID,
-  GCS_SYSTEM_ID
+  GCS_SYSTEM_ID,
+  barometerFault
 } from '../../../shared/protocol'
 
 const DEG = 180 / Math.PI
@@ -115,6 +116,8 @@ export default function DiveView(): JSX.Element {
   const attitudeLive = isCurrent(attitude) && (flags === undefined || !!(flags & 32))
   const depthLive = isCurrent(depth) && (flags === undefined || !!(flags & 16))
   const waterLive = isCurrent(water) && (flags === undefined || !!(flags & 128))
+  const baroSpread = measurementsLive ? t.named.BARO_P2P : undefined
+  const baroFault = measurementsLive ? barometerFault(t.named.BARO_HEALT) : undefined
   const heldLabel = (sample: { ts: number } | undefined, live: boolean): string | undefined =>
     sample && !live ? 'Last known' : undefined
 
@@ -159,17 +162,13 @@ export default function DiveView(): JSX.Element {
                 <Tile reserveCaption label="Battery 2" value={aux ? aux.value.toFixed(1) : '—'} unit="V"
                   sub={heldLabel(aux, isCurrent(aux))} />
                 <Tile reserveCaption label="Water" value={water ? water.value.toFixed(1) : '—'} unit="°C" sub={heldLabel(water, waterLive)} />
-                {/* Baro peak-to-peak over the board's jitter window (fw rev 5). Published
-                    UNGATED precisely so it can explain why Water/Depth just went to '—':
-                    over ~15 mbar the board declares the barometer unhealthy and refuses
-                    DEPTH_HOLD/AUTO. On a healthy bench this reads a few mbar. */}
                 <Tile
-                  label="Baro p2p"
-                  value={
-                    t.named['BARO_P2P'] !== undefined ? t.named['BARO_P2P'].toFixed(1) : '—'
-                  }
+                  reserveCaption
+                  label="Pressure spread"
+                  value={baroSpread !== undefined && Number.isFinite(baroSpread) ? baroSpread.toFixed(1) : '—'}
                   unit="mbar"
-                  warn={(t.named['BARO_P2P'] ?? 0) > 15}
+                  sub={baroFault}
+                  warn={baroFault !== undefined}
                 />
                 <Tile reserveCaption label="Leak" value={leak ? (leak.value ? 'LEAK' : 'dry') : '—'}
                   sub={heldLabel(leak, isCurrent(leak))} warn={!!leak?.value} />

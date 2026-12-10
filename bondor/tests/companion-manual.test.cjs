@@ -7,18 +7,15 @@ const React = require('react')
 const { renderToStaticMarkup } = require('react-dom/server')
 const { root, fresh } = require('./register.cjs')
 
-test('manual-capable firmware removes the saved-wildcard workaround while older firmware keeps its warning', () => {
-  const state = {
-    status: { connected: true }, paramValues: { FS_GCS_SYSID: 255, FS_GCS_COMPID: 191, FS_GCS_ENABLE: 1 },
-    named: { COMP_SEEN: 1 }, lastHeartbeatTs: 10000, sessionStartedAt: 1,
-    lastKnown: {}, rpm: [], mode: 19, fwBehaviourRev: 18
-  }
+function diveView(state) {
   const module = { exports: {} }
   const source = fs.readFileSync(root + '/renderer/src/views/DiveView.tsx', 'utf8')
   const code = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX
   } }).outputText
-  const element = ({ children, label }) => React.createElement('div', null, children, label)
+  const element = ({ children, label, sx }) => React.createElement('div', {
+    'data-warning': sx?.color === 'error.main' ? 'true' : undefined
+  }, children, label)
   vm.runInNewContext(code, { module, exports: module.exports, require: name => {
     if (name === '@mui/material') return new Proxy({}, { get: () => element })
     if (name === '../store/telemetry') return {
@@ -31,7 +28,16 @@ test('manual-capable firmware removes the saved-wildcard workaround while older 
     if (name === '../metadata/thrusterFrames') return fresh('renderer/src/metadata/thrusterFrames.ts')
     return require(name)
   } })
-  const render = () => renderToStaticMarkup(React.createElement(module.exports.default))
+  return () => renderToStaticMarkup(React.createElement(module.exports.default))
+}
+
+test('manual-capable firmware removes the saved-wildcard workaround while older firmware keeps its warning', () => {
+  const state = {
+    status: { connected: true }, paramValues: { FS_GCS_SYSID: 255, FS_GCS_COMPID: 191, FS_GCS_ENABLE: 1 },
+    named: { COMP_SEEN: 1 }, lastHeartbeatTs: 10000, sessionStartedAt: 1,
+    lastKnown: {}, rpm: [], mode: 19, fwBehaviourRev: 18
+  }
+  const render = diveView(state)
   assert.match(render(), /Enable bench mode/)
   state.fwBehaviourRev = -1
   assert.match(render(), /Enable bench mode/)
@@ -39,4 +45,21 @@ test('manual-capable firmware removes the saved-wildcard workaround while older 
   assert.doesNotMatch(render(), /Enable bench mode|Companion seen since startup/)
   state.paramValues.FS_GCS_COMPID = 0
   assert.match(render(), /Restore flight config/)
+})
+
+test('Dive shows a board pressure fault and suppresses stale telemetry', () => {
+  const state = {
+    status: { connected: true }, paramValues: {},
+    named: { BARO_P2P: 17.1, BARO_HEALT: 0 }, lastHeartbeatTs: 10000, sessionStartedAt: 1,
+    lastKnown: {}, rpm: [], mode: 19, fwBehaviourRev: 20
+  }
+  const render = diveView(state)
+  assert.match(render(), /17\.1/)
+  assert.doesNotMatch(render(), /data-warning="true"|Jitter|Initialization failed/)
+  state.named.BARO_P2P = 0
+  state.named.BARO_HEALT = 3
+  assert.match(render(), /Initialization failed/)
+  assert.match(render(), /data-warning="true"/)
+  state.lastHeartbeatTs = 5000
+  assert.doesNotMatch(render(), /Initialization failed/)
 })

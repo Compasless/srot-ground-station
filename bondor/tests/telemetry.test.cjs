@@ -40,6 +40,24 @@ async function advance(t, count = 120, step = 1000) {
   for (let n = 0; n < count; n++) { t.mock.timers.tick(step); await Promise.resolve() }
 }
 
+test('barometer faults follow the board status independent of raw pressure spread', async t => {
+  const { store, module } = fixture(t)
+  const { barometerFault } = fresh('shared/protocol.ts')
+  module.wireTelemetry()
+  await Promise.resolve()
+  const named = (name, value) => store.getState().ingest(message('NAMED_VALUE_FLOAT', { name, value }))
+  const fault = () => barometerFault(store.getState().named.BARO_HEALT)
+  named('BARO_P2P', 17.1)
+  named('BARO_HEALT', 0)
+  assert.equal(fault(), undefined)
+  named('BARO_P2P', 0)
+  named('BARO_HEALT', 3)
+  assert.equal(fault(), 'Initialization failed')
+  t.mock.timers.tick(5000)
+  assert.equal(store.getState().named.BARO_HEALT, undefined)
+  assert.equal(fault(), undefined)
+})
+
 test('measured moves require fresh board capability, live depth hold and valid units', t => {
   const { store, sends } = fixture(t)
   const dist = () => store.getState().sendMove(10, -0.3, 0.2, 1, 10)
