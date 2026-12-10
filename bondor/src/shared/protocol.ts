@@ -60,7 +60,7 @@ export enum MoveType {
 
 // The firmware behavior revision Mongla requires before arming.
 // Keep this in sync with mongla_control/fc/srot_protocol.py.
-export const FW_BEHAVIOUR_REV_REQUIRED = 15
+export const FW_BEHAVIOUR_REV_REQUIRED = 20
 
 // MAVLink command IDs Bondor sends.
 export const MAV_CMD = {
