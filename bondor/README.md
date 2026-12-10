@@ -20,6 +20,24 @@ frame report on revision 20 and retain the normal arming and link-freshness gate
 Drive cards retain their content height while the left instrument column scrolls
 on short windows, keeping wrapped motor labels and controls accessible.
 
+## Timed water-test missions
+
+Use **Modes** for one forward, back, strafe, yaw, depth or wait command.
+For a sequence, load the same version 1 JSON supported by Mongla in
+**Mission**. Arm in Manual, Stabilize, or Depth Hold and select **Run mission**.
+Each step waits for its matching terminal ACK. Completion, cancellation or a
+failed step attempts disarm and checks the next heartbeat for confirmation.
+
+```json
+{"version":1,"steps":[{"op":"depth","meters":0.3},{"op":"forward","seconds":1,"thrust":0.2},{"op":"wait","seconds":5},{"op":"yaw","degrees":-15},{"op":"depth","meters":0}]}
+```
+
+Translation uses `forward`, `backward`, `left` or `right` with seconds
+and normalized thrust. Wait holds depth and heading for the given seconds.
+Yaw is relative with positive degrees to the right. Depth uses positive-down
+metres. Use the onboard Pi runner for an untethered plan and keep its SROT USB
+link connected.
+
 ## Stack
 
 - **Electron** (main process = MAVLink IO over UDP via `node-mavlink`; serial/LoRa added in Phase 6)

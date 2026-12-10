@@ -206,7 +206,7 @@ interface TelemetryState {
   disconnect: () => void
   arm: (armed: boolean) => void
   setMode: (mode: FlightMode) => void
-  sendMove: (type: MoveType, primary: number, speed: number, aux: number, timeout: number) => void
+  sendMove: (type: MoveType, primary: number, speed: number, aux: number, timeout: number, requireToken?: boolean) => number | undefined
   reboot: () => void
   requestParams: () => void
   setParam: (id: string, value: number) => void
@@ -603,7 +603,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     void window.bondor.sendCommandLong({ command: MAV_CMD.DO_SET_MODE, params: [1, mode] })
   },
 
-  sendMove: (type, primary, speed, aux, timeout) => {
+  sendMove: (type, primary, speed, aux, timeout, requireToken) => {
     const state = get()
     const now = Date.now()
     if (type === MoveType.DIST) {
@@ -611,12 +611,16 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     }
     const params = [type, primary, speed, aux, timeout]
     const capAge = now - state.moveTokenCapTs
+    let token: number | undefined
     if (state.moveTokenCapTs > 0 && capAge >= 0 && capAge < 3000) {
       lastMoveToken = lastMoveToken % MOVE_TOKEN_MAX + 1
-      params.push(lastMoveToken)
+      token = lastMoveToken
+      params.push(token)
     }
+    if (requireToken && token === undefined) return
     blackboxEvent('command', `SROT_MOVE type=${type} primary=${primary} speed=${speed} aux=${aux} timeout=${timeout}`)
     void window.bondor.sendCommandLong({ command: MAV_CMD.SROT_MOVE, params, session: state.status.session })
+    return token
   },
 
   reboot: () =>
