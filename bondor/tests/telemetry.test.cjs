@@ -688,3 +688,27 @@ test('autotune selector offers only nonempty axis masks with firmware bit order'
       assert.equal(label.includes(axis), Boolean(value & bit))
   }
 })
+
+test('recorder keeps every v2 controller tick in a burst with angle targets and all PID outputs', t => {
+  const {store,sends}=fixture(t)
+  const record=store.getState()
+  record.startRecording()
+  const frame=(us,roll)=>record.ingest(message('DEBUG_FLOAT_ARRAY',{arrayId:21315,name:'CTRL_TRACE',timeUsec:us,data:
+    [1048,1200,1250,1300,1400,1500,1600,0,.2,-.1,.3,1.2,127,2,.4,.2,.3,0,0,0,1.1,
+      roll,.15,NaN,-.25,.35,.05,-.45]}))
+  frame(100000,.1)
+  frame(150000,.2)
+  frame(150000,.2)
+  t.mock.timers.tick(50)
+  record.stopRecording()
+  const [keys,...rows]=store.getState().recordingCsv().trimEnd().split('\n').map(r=>r.split(','))
+  const col=k=>rows.map(r=>r[keys.indexOf(k)])
+  assert.deepEqual(col('boardUs'),['100000','150000'])
+  assert.deepEqual(col('targetRollRad'),['0.1','0.2'])
+  assert.deepEqual(col('targetPitchRad'),['0.15','0.15'])
+  assert.deepEqual(col('targetYawRad'),['',''])
+  assert.deepEqual(['pidRoll','pidPitch','pidYaw','pidDepth'].map(k=>col(k)[0]),['-0.25','0.35','0.05','-0.45'])
+  assert.equal(col('dshot8')[0],'')
+  assert.equal(col('targetRollRadS')[0],'0.2')
+  assert.equal(sends.length,0)
+})

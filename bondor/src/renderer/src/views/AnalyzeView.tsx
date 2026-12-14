@@ -8,6 +8,7 @@ import {
   Stack,
   Typography
 } from '@mui/material'
+import { ParamRow } from '../components/ParamControls'
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord'
 import StopIcon from '@mui/icons-material/Stop'
 import DownloadIcon from '@mui/icons-material/Download'
@@ -39,6 +40,7 @@ export default function AnalyzeView(): JSX.Element {
   const [selected, setSelected] = useState<string[]>(['roll', 'pitch', 'yaw'])
   // Recorder state lives in the STORE, not here. Keeping it in component state meant
   // switching tabs unmounted the recorder and destroyed the flight you were capturing.
+  const traceSetting = useTelemetry((s) => s.paramValues.CTRL_TRACE)
   const recording = useTelemetry((s) => s.recording)
   const count = useTelemetry((s) => s.recCount)
   const startRec = useTelemetry((s) => s.startRecording)
@@ -169,9 +171,13 @@ export default function AnalyzeView(): JSX.Element {
             />
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            CSV at 20 Hz. {named.CTRL_CAP === 1
-              ? 'Board trace supported. Check boardUs for each new 10 Hz sample.'
-              : 'No controller trace advertised. Setpoint and DShot fields may be empty.'}
+            {named.CTRL_CAP === 2 || traceSetting !== undefined
+              ? 'Enable the PID recording stream for 20 Hz targets, outputs and motor commands. Check boardUs for gaps.'
+              : 'CSV at 20 Hz. Unavailable PID targets and outputs stay blank.'}
+          </Typography>
+          {traceSetting !== undefined && <ParamRow name="CTRL_TRACE" />}
+          <Typography variant="caption" color="text.secondary">
+            Record leaves the board settings unchanged.
           </Typography>
         </CardContent>
       </Card>

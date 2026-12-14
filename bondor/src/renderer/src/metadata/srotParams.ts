@@ -272,6 +272,10 @@ const META: Record<string, ParamMeta> = {
   // Misc
   ESPNOW_EN: { label: 'ESP-NOW link', group: 'Other', options: BOOL },
   ATUNE: { label: 'Start Autotune', group: 'Other', options: BOOL },
+  CTRL_TRACE: {
+    label: 'PID recording stream', group: 'Other', options: BOOL,
+    help: '20 Hz direct telemetry. Pauses timing and ESC reply counters.'
+  },
   ATUNE_AXES: {
     label: 'Autotune axes', group: 'Other',
     help: 'Select while disarmed. Attitude axes include rate and angle.',
