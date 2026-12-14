@@ -24,6 +24,7 @@ export interface ParamMeta {
 // Display order for groups (anything else lands in "Other").
 export const GROUP_ORDER = [
   'Attitude PID',
+  'Rate filters and limits',
   'Depth',
   'Model-based',
   'Movement (AUTO)',
@@ -92,9 +93,8 @@ const pid = (label: string, group = 'Attitude PID'): ParamMeta => ({
   label,
   group,
   min: 0,
-  max: 5,
-  step: 0.001,
-  decimals: 4
+  step: 0.000001,
+  decimals: 6
 })
 
 const META: Record<string, ParamMeta> = {
@@ -273,6 +273,18 @@ const META: Record<string, ParamMeta> = {
   // Misc
   ESPNOW_EN: { label: 'ESP-NOW link', group: 'Other', options: BOOL },
   ATUNE: { label: 'Start Autotune', group: 'Other', options: BOOL },
+  CTRL_TRACE: {
+    label: 'PID recording stream', group: 'Other', options: BOOL,
+    help: '20 Hz direct telemetry. Pauses timing and ESC reply counters.'
+  },
+  ATUNE_AXES: {
+    label: 'Autotune axes', group: 'Other',
+    help: 'Select while disarmed. Attitude axes include rate and angle.',
+    options: Array.from({ length: 15 }, (_, i) => ({
+      value: i + 1,
+      label: ['Roll', 'Pitch', 'Yaw', 'Depth'].filter((_, axis) => (i + 1) & (1 << axis)).join(' + ')
+    }))
+  },
 
   // --- Frame orientation ----------------------------------------------------
   FRAME_REVERSE: {
@@ -407,6 +419,20 @@ const META: Record<string, ParamMeta> = {
       'parameter is rewritten from its compiled default and the CAL_* calibration is wiped. ' +
       'Export before reflashing.'
   }
+}
+
+// Only parameters returned by the board become editable.
+for (const [axis, short, label] of [['RLL', 'R', 'Roll'], ['PIT', 'P', 'Pitch'], ['YAW', 'Y', 'Yaw']]) {
+  const group = 'Rate filters and limits'
+  const key = 'ATC_RAT_' + axis + '_'
+  META[key + 'FLTD'] = { label: label + ' derivative filter', group, unit: 'Hz', min: 0, decimals: 3 }
+  META[key + 'FLTT'] = { label: label + ' target filter', group, unit: 'Hz', min: 0, decimals: 3 }
+  META[key + 'SMAX'] = { label: label + ' feedback slew limit', group, unit: 'torque/s',
+    min: 0, max: 200, decimals: 4, help: 'Normalized. Zero disables.' }
+  META[key + 'PDMX'] = { label: label + ' P + D limit', group, unit: 'torque',
+    min: 0, max: 1, decimals: 6, help: 'Normalized. Zero disables.' }
+  META['ATC_ACC_' + short + '_MAX'] = { label: label + ' angular acceleration', group,
+    unit: '°/s²', min: 10, max: 720, step: 1, decimals: 6 }
 }
 
 // Per-thruster direction (MOT_1..8_DIRECTION).

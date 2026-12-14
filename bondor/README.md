@@ -147,6 +147,27 @@ The full Jetson/GCS ↔ AUV contract Bondor speaks is documented in the firmware
 > when the firmware adds or renumbers a message, update it here too or Bondor will silently drop the
 > new one.
 
+### Pool-test screens
+
+- **Setup → Health** shows the Hall switch, encoder and propulsion voltage together. Pico identity, aggregate motor-output health, missing RPM channels and ESC warnings are separate readings. The ICM card shows acquisition, control attitude, BNO reference, sample counts, missed reads, I/O errors, control losses and maximum gap. Unknown values include stale, unavailable and unsupported reports. LoRa carries only a subset.
+- **Tuning → Rate filters and limits** groups all reported roll, pitch and yaw derivative and target filters, angular acceleration, feedback slew and P+D limits. Edits use the same independent read-back as other PID settings.
+- **Setup → Motors** includes negative and positive test throttle, RPM, temperature, direction and test duration. **Tuning → Autotune** shows the verified mode and any supported axis selector.
+- **Dive** covers pilot modes, attitude, depth, batteries and leak status. **Setup → Sensors** covers calibration. **Parameters** exposes the full downloaded list. **Mission** and **Analyze** cover mission execution and recording.
+
+### Pool controls and recordings
+
+Setup → Motors requests one active channel for ten seconds per click, or all active channels in order with a one-second neutral interval. The request refreshes at 4 Hz with a one-second expiry. Stop, blur, a hidden tab, disarm, rejection, missing acknowledgement, link loss or a changed session ends the sequence. A fresh original session gets a final zero request where permitted. Verify the RPM. The board can stay armed after a test. The next session never resumes automatically.
+
+Arm and mode indicators come from HEARTBEAT. Command acknowledgement only means the board received a command. Calibration outcomes use board messages. Payload channels provide no physical position feedback. A single parameter edit requests a separate read and displays the returned value. Verify the separate save outcome for persistence.
+
+Analyze → Record → Stop and save writes the sample CSV and available events. The 20 Hz sampler includes roll/pitch/yaw in degrees, rates in rad/s, positive-down depth, RPM and named values.
+
+On a direct link, set CTRL_TRACE to On and confirm read-back before recording. This persistent parameter selects the 20 Hz firmware stream. Switch it off after capture to resume timing and ESC reply counters. The radio bridge does not carry it. Record alone never edits the board.
+
+Use boardUs (ESP32 boot microseconds) for sample spacing. Each received tick gets its own row. Target angles targetRollRad, targetPitchRad and targetYawRad use radians. Rate targets and gyro use rad/s. Depth uses metres. pidRoll, pidPitch, pidYaw and pidDepth are normalized controller returns including feedforward or damping. dshot1..8 are post-mixer command codes before downstream output permission. A blank indicates an inactive output, absent target or missing sample. In particular, yaw rate steering has no heading target. Inspect the independent RPM validity and direction flags before comparing demand and response.
+
+On firmware exposing ATUNE_AXES, Tuning shows the available axis combinations. Select while disarmed and wait for read-back. A failed rate skips its matching angle. Check status messages and refresh gains after completion to distinguish partial acceptance from a full tune.
+
 ### Joystick control
 
 Control accepts controllers with the browser standard gamepad mapping and four axes.

@@ -13,10 +13,11 @@ import {
   Tabs,
   Typography
 } from '@mui/material'
-import { isLoRa, loRaFresh, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
-import { motorTestHold } from '../utils/motorTestHold'
+import { isLoRa, loRaFresh, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { motorTestHold, type MotorProgress } from '../utils/motorTestHold'
 import { knownThrusterFrame, thrusterRoles } from '../metadata/thrusterFrames'
 import { ParamGroups } from '../components/ParamControls'
+import PoolHealth from '../components/PoolHealth'
 import { MAV_CMD, FlightMode } from '../../../shared/protocol'
 
 function TabPanel({ value, index, children }: { value: number; index: number; children: React.ReactNode }): JSX.Element {
@@ -26,7 +27,7 @@ function TabPanel({ value, index, children }: { value: number; index: number; ch
 // ---- Sensors / calibration -------------------------------------------------
 function SensorsTab(): JSX.Element {
   const sendCommand = useTelemetry((s) => s.sendCommand)
-  const connected = useTelemetry((s) => s.status.connected)
+  const connected = useTelemetry((s) => s.status.connected && !s.armed)
   const lastMsg = useTelemetry((s) => s.statusText[s.statusText.length - 1])
 
   const cal = (p: number[]): void => sendCommand(MAV_CMD.PREFLIGHT_CALIBRATION, p)
@@ -109,6 +110,13 @@ function MotorRpm({ index }: { index: number }): JSX.Element {
 }
 
 // ---- Motors: test / reverse / detect ---------------------------------------
+function motorReady(s: ReturnType<typeof useTelemetry.getState>, now = Date.now()): boolean {
+  return s.status.connected && s.armed && knownThrusterFrame(s.named.FRAME_ACT) &&
+    (s.mode === FlightMode.MANUAL || s.mode === FlightMode.STABILIZE) &&
+    s.lastHeartbeatTs > 0 && now - s.lastHeartbeatTs < 2000 &&
+    (!isLoRa(s) || loRaFresh(s, now)) && s.named.KILL !== 1 && s.named.KILL_FAULT !== 1
+}
+
 function MotorsTab(): JSX.Element {
   const armed = useTelemetry((s) => s.armed)
   const arm = useTelemetry((s) => s.arm)
@@ -120,30 +128,48 @@ function MotorsTab(): JSX.Element {
   const roles = thrusterRoles(activeFrame)
   const frameReady = knownThrusterFrame(activeFrame) || (revision >= 0 && revision < 20)
   const [throttle, setThrottle] = useState(15)
-  const [test] = useState(() => motorTestHold(
+  const [progress, setProgress] = useState<MotorProgress>()
+  const [reason, setReason] = useState('')
+  const [test] = useState<ReturnType<typeof motorTestHold>>(() => motorTestHold(
     () => {
       const link = useTelemetry.getState()
       return {
-        session: link.status.session,
-        ready: link.status.connected && link.armed && (!isLoRa(link) || loRaFresh(link)) &&
-          (knownThrusterFrame(link.named.FRAME_ACT) || (link.fwBehaviourRev >= 0 && link.fwBehaviourRev < 20))
+        session: link.status.session, frame: link.named.FRAME_ACT,
+        ready: motorReady(link)
       }
     },
-    (motor, percent, session) => void window.bondor.sendCommandLong({
-      command: MAV_CMD.DO_MOTOR_TEST, params: [motor, 0, percent, 1, 0, 0, 0], session
-    })
+    (motor, percent, session) => {
+      void window.bondor.sendCommandLong({
+        command: MAV_CMD.DO_MOTOR_TEST, params: [motor, 0, percent, 1], session
+      }).catch(() => test.reject())
+    },
+    (step, message) => { setProgress(step); setReason(message ?? '') },
+    () => performance.now()
   ))
-
   useEffect(() => {
+    const unsubscribe = useTelemetry.subscribe((next, prev) => {
+      test.check()
+      if (next.acks === prev.acks) return
+      const ack = next.acks[next.acks.length - 1]
+      if (ack?.command === MAV_CMD.DO_MOTOR_TEST) {
+        if (ack.result === 0) test.accept()
+        else test.reject()
+      }
+    })
     const stopWhenHidden = (): void => { if (document.hidden) test.stop() }
     window.addEventListener('blur', test.stop)
     document.addEventListener('visibilitychange', stopWhenHidden)
     return () => {
+      unsubscribe()
       window.removeEventListener('blur', test.stop)
       document.removeEventListener('visibilitychange', stopWhenHidden)
       test.stop()
     }
   }, [test])
+  const now = useLinkClock()
+  const ready = useTelemetry((s) => motorReady(s, now))
+  const live = useTelemetry(s => s.lastHeartbeatTs > 0 && now - s.lastHeartbeatTs < 3000 && (!isLoRa(s) || loRaFresh(s, now)))
+  const canStart = ready && !progress && throttle !== 0
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 720 }}>
@@ -152,16 +178,16 @@ function MotorsTab(): JSX.Element {
         <Alert severity="warning">Frame selection is pending reboot. Motor tests use active frame {activeFrame}.</Alert>}
       {activeFrame === 4 && <Alert severity="info">Mongla active. M8 is disabled. Verify each thrust direction before water testing.</Alert>}
       <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
-        <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>
+        <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected || (!live && !armed)} onClick={() => { test.stop(); arm(!armed) }}>
           {armed ? 'Disarm' : 'Arm'}
         </Button>
-        <Button variant="outlined" disabled={!connected} onClick={() => setMode(FlightMode.MOTOR_DETECT)}>
+        <Button variant="outlined" disabled={!ready || !!progress} onClick={() => setMode(FlightMode.MOTOR_DETECT)}>
           Run Motor Detect
         </Button>
         <Chip
           size="small"
           color={armed ? 'error' : 'default'}
-          label={armed ? 'ARMED — motors live' : 'Disarmed'}
+          label={!live ? 'Board state unknown' : armed ? 'ARMED' : 'Disarmed'}
           variant={armed ? 'filled' : 'outlined'}
         />
       </Stack>
@@ -169,36 +195,34 @@ function MotorsTab(): JSX.Element {
       <Card>
         <CardContent>
           <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-            Motor test — hold to spin (throttle {throttle}%)
+            Motor test · 10 s per motor · {throttle}%
           </Typography>
-          <Slider value={throttle} onChange={(_e, v) => setThrottle(v as number)} min={0} max={50} valueLabelDisplay="auto" sx={{ maxWidth: 300 }} />
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1.5, mt: 1 }}>
+          <Slider value={throttle} onChange={(_e, v) => setThrottle(v as number)} min={-50} max={50}
+            disabled={!!progress} valueLabelDisplay="auto" sx={{ maxWidth: 300 }} />
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+            <Button variant="contained" color="error" disabled={!progress} onClick={test.stop}>Stop</Button>
+            <Button variant="outlined" disabled={!canStart}
+              onClick={() => test.start(roles.map((_, i) => i + 1), throttle)}>Run all</Button>
+            <Typography variant="body2" role="status">
+              {progress ? `M${progress.motor} · ${progress.phase} · ${progress.remaining}s` : reason}
+            </Typography>
+          </Stack>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1.5, mb: 1 }}>
             {roles.map((role, i) => (
-              <Button
-                key={i}
-                variant="outlined"
-                disabled={!armed || !connected || !frameReady}
-                onPointerDown={(event) => { if (event.isPrimary && event.button === 0) test.start(i + 1, throttle) }}
-                onPointerUp={test.stop}
-                onPointerLeave={test.stop}
-                onPointerCancel={test.stop}
-                sx={{ flexDirection: 'column', py: 1, lineHeight: 1.3 }}
-              >
+              <Button key={i} variant="outlined" disabled={!canStart}
+                onClick={() => test.start(i + 1, throttle)}
+                sx={{ flexDirection: 'column', py: 1, lineHeight: 1.3,
+                  bgcolor: progress?.motor === i + 1 ? 'action.selected' : undefined }}>
                 <Typography variant="button" component="span">M{i + 1}</Typography>
                 {role && <Typography variant="caption" component="span">{role}</Typography>}
                 <MotorRpm index={i} />
               </Button>
             ))}
           </Box>
-          <Typography
-            variant="caption"
-            color={armed ? 'text.secondary' : 'warning.main'}
-            sx={{ mt: 1, display: 'block' }}
-          >
-            |RPM| shows speed when direction is unknown.{' '}
-            {armed
-              ? 'Releasing a button stops that motor but stays armed — test as many as you like, then Disarm.'
-              : 'Arm the vehicle to test motors.'}
+          <Typography variant="caption" color="text.secondary">
+            Requires a fresh armed MANUAL or STABILIZE heartbeat. Stop ends the request.
+            Check RPM and disarm separately. Run all pauses one second between motors.
+            |RPM| means direction unknown.
           </Typography>
         </CardContent>
       </Card>
@@ -238,15 +262,19 @@ export default function SetupView(): JSX.Element {
         <Tab label="Sensors" />
         <Tab label="Motors" />
         <Tab label="Config" />
+        <Tab label="Health" />
       </Tabs>
       <TabPanel value={tab} index={0}>
         <SensorsTab />
       </TabPanel>
       <TabPanel value={tab} index={1}>
-        <MotorsTab />
+        {tab === 1 && <MotorsTab />}
       </TabPanel>
       <TabPanel value={tab} index={2}>
         <ConfigTab />
+      </TabPanel>
+      <TabPanel value={tab} index={3}>
+        <PoolHealth />
       </TabPanel>
     </Box>
   )

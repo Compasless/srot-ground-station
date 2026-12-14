@@ -11,6 +11,7 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { EscReadings } from './escReadings'
+import { knownThrusterFrame, thrusterRoles } from '../metadata/thrusterFrames'
 import {
   FlightMode,
   MAV_CMD,
@@ -127,11 +128,30 @@ export function blackboxEvent(kind: BlackboxEvent['kind'], detail: string): void
 }
 
 /** One sample: fixed signals + every NAMED_VALUE_FLOAT + mode/armed. */
-function recSample(s: TelemetryState): Record<string, number> {
+// Log received controller ticks directly. A delayed router packet can
+// contain more than one tick between renderer timer callbacks.
+const TRACE_ID = 21315
+type Trace = { ts: number; us: number; data: number[] }
+let trace: Trace | undefined
+function traceSample(out: Record<string, number>, live?: Trace): void {
+  const d = live?.data ?? []
+  out.boardUs = live?.us ?? NaN
+  for (let i = 0; i < 8; ++i) out['dshot' + (i + 1)] = d[12] & (1 << i) ? d[i] : NaN
+  const fields = ['targetRollRadS', 'targetPitchRadS', 'targetYawRadS', 'targetDepthM',
+    'activeMask', 'traceSchema', 'gyroRollRadS', 'gyroPitchRadS', 'gyroYawRadS',
+    'controlRollRad', 'controlPitchRad', 'controlYawRad', 'controlDepthM']
+  fields.forEach((field, i) => { out[field] = d[8 + i] ?? NaN })
+  const targets = ['targetRollRad', 'targetPitchRad', 'targetYawRad',
+    'pidRoll', 'pidPitch', 'pidYaw', 'pidDepth']
+  targets.forEach((field, i) => { out[field] = d[13] === 2 ? d[21 + i] : NaN })
+}
+
+function recSample(s: TelemetryState, sample?: Trace): Record<string, number> {
   const DEG = 180 / Math.PI
   const out: Record<string, number> = {
     t: recElapsed(),
     rpmMagnitudeOnly: s.magnitudeOnly,
+    rollRadS: s.rollspeed, pitchRadS: s.pitchspeed, yawRadS: s.yawspeed,
     mode: s.mode,
     armed: s.armed ? 1 : 0,
     roll: s.roll * DEG,
@@ -141,6 +161,7 @@ function recSample(s: TelemetryState): Record<string, number> {
     battV: s.battVolt,
     battA: s.battCurr
   }
+  traceSample(out, sample)
   s.rpm.forEach((r, i) => (out[`rpm${i + 1}`] = r))
   // Every named value, so DEPTH_CMD/ERR/OUT, MIX_*, AT_*, YAW_REF etc. are all captured
   // without having to know in advance which one will matter.
@@ -189,6 +210,7 @@ interface TelemetryState {
   rpm: number[]
   magnitudeOnly: number
   named: Record<string, number>
+  motorHealth?: { ts: number; ok: boolean }
   // SROT_FW_BEHAVIOUR_REV, from AUTOPILOT_VERSION.middlewareSwVersion. -1 = not read yet.
   //
   // This is the number that decides whether the vehicle brakes. duburi_ws removed its
@@ -202,6 +224,8 @@ interface TelemetryState {
   acks: AckLine[]
   paramValues: Record<string, number>
   paramCount: number
+  feedback: string
+  edits: Record<string, EditResult>
 
   ingest: (m: MavMessage) => void
   setStatus: (s: ConnectionStatus) => void
@@ -262,6 +286,148 @@ function nearlyEqualNum(a: number, b: number): boolean {
   return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b))
 }
 
+interface EditResult { state: 'pending' | 'verified' | 'failed'; detail: string }
+
+export function boardFresh(s: TelemetryState, now = Date.now()): boolean {
+  return s.status.connected && s.lastHeartbeatTs > 0 && now - s.lastHeartbeatTs < 3000 &&
+    (!isLoRa(s) || loRaFresh(s, now))
+}
+
+// No composite "safe to arm" flag. These are separate, read-only observations.
+export function poolHealth(s: TelemetryState, now = Date.now()) {
+  const live = boardFresh(s, now)
+  const n: Record<string, number> = live ? s.named : {}
+  const hall = n.KILL === 1 ? 'CUT' : n.KILL_FAULT === 1 ? 'Encoder fault'
+    : n.KILL === 0 && n.KILL_FAULT === 0 ? 'CLEAR' : 'Unknown'
+  const identity = n.PIC_SCHEMA === 0 ? 'Unavailable'
+    : n.PIC_SCHEMA === 1 && Number.isInteger(n.PIC_PROTO) && n.PIC_PROTO > 0
+      ? 'Protocol ' + n.PIC_PROTO : 'Unknown'
+  const outputs = live && s.motorHealth && now >= s.motorHealth.ts && now - s.motorHealth.ts < NAMED_STALE_MS
+    ? s.motorHealth.ok ? 'Healthy' : 'Unhealthy' : 'Unknown'
+  // ESC_PRES is cumulative since boot. Only RPM_VALID reports current validity.
+  const count = knownThrusterFrame(n.FRAME_ACT) ? thrusterRoles(n.FRAME_ACT).length : 0
+  const mask = n.RPM_VALID
+  const known = count > 0 && Number.isInteger(mask) && mask >= 0 && mask <= 255
+  const missing: string[] = []
+  for (let i = 0; known && i < count; ++i) if (!(mask & (1 << i))) missing.push('M' + (i + 1))
+  const flag = (v: number, yes: string, no: string) => v === 1 ? yes : v === 0 ? no : 'Unknown'
+  const number = (v: number, suffix = '') => Number.isFinite(v) ? String(v) + suffix : 'Unknown'
+  const warn = n.ESC_WARN
+  const warnings = Number.isInteger(warn) && warn >= 0 && warn <= 255
+    ? Array.from({ length: 8 }, (_, i) => warn & (1 << i) ? 'M' + (i + 1) : '').filter(Boolean).join(', ') || 'None'
+    : 'Unknown'
+  return {
+    live, hall, identity, outputs, warnings,
+    encoder: flag(n.KILL_FAULT, 'Fault', 'No fault'),
+    pack: live && Number.isFinite(s.battVolt2) ? s.battVolt2.toFixed(2) + ' V' : 'Unknown',
+    valid: known ? (count - missing.length) + '/' + count : 'Unknown',
+    missing: known ? missing.join(', ') || 'None' : 'Unknown',
+    sample: flag(n.ICM_OK, 'Fresh', 'Stale'),
+    control: flag(n.ICM_CTRL, 'Active', 'Unavailable'),
+    reference: flag(n.ICM_REF, 'Available', 'Unavailable'),
+    errors: number(n.ICM_IO), missed: number(n.ICM_MISS), losses: number(n.ICM_CTL_LO),
+    samples: number(n.ICM_N), gap: Number.isFinite(n.ICM_GAP) ? n.ICM_GAP.toFixed(2) + ' ms' : 'Unknown'
+  }
+}
+
+let actionId = 0
+let lastBootMs = 0
+
+// Only a later board heartbeat can establish armed state or the selected mode.
+// Other commands acknowledge admission. Do not infer physical completion.
+function boardAction(command: number, params: number[] = []): void {
+  const s = useTelemetry.getState()
+  const disarm = command === MAV_CMD.COMPONENT_ARM_DISARM && params[0] === 0
+  const disarmedOnly = [241, 246, 42424, 42429].includes(command)
+  if (!s.status.connected || (!disarm && !boardFresh(s)) || (disarmedOnly && s.armed)) {
+    useTelemetry.setState({ feedback: disarmedOnly ? 'Requires a fresh disarmed heartbeat' : 'Waiting for board link' })
+    return
+  }
+  const id = ++actionId
+  const epoch = connectionEpoch
+  const label = command === MAV_CMD.COMPONENT_ARM_DISARM ? (disarm ? 'Disarm' : 'Arm')
+    : command === MAV_CMD.DO_SET_MODE ? 'Mode'
+    : command === MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN ? 'Reboot'
+    : command === MAV_CMD.DO_SET_SERVO ? 'Payload'
+    : disarmedOnly ? 'Calibration' : 'Command ' + command
+  const before = ackSequence
+  const boot = lastBootMs
+  const waiting = 'Waiting for ' + label.toLowerCase() + ' confirmation'
+  useTelemetry.setState({ feedback: waiting })
+  const finish = (feedback: string): void => {
+    clearTimeout(timer)
+    unsubscribe()
+    if (epoch === connectionEpoch && id === actionId) useTelemetry.setState({ feedback })
+  }
+  const timer = setTimeout(() => finish(label + ' unconfirmed - check board state'), 5000)
+  const unsubscribe = useTelemetry.subscribe((next, prev) => {
+    if (epoch !== connectionEpoch || id !== actionId) return finish('')
+    const ack = next.acks[next.acks.length - 1]
+    if (next.acks !== prev.acks && ack?.seq > before && ack.command === command) {
+      if (ack.result !== MavResult.ACCEPTED && ack.result !== MavResult.IN_PROGRESS)
+        return finish(label + ' ' + (MavResult[ack.result] ?? 'rejected'))
+      if (command !== MAV_CMD.DO_SET_MODE && command !== MAV_CMD.COMPONENT_ARM_DISARM &&
+          command !== MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN)
+        return finish(label + ' acknowledged - check vehicle feedback')
+    }
+    if (next.lastHeartbeatTs !== prev.lastHeartbeatTs || next.armed !== prev.armed || next.mode !== prev.mode) {
+      if (command === MAV_CMD.COMPONENT_ARM_DISARM && next.armed === !disarm ||
+          command === MAV_CMD.DO_SET_MODE && next.mode === params[1] ||
+          command === MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN && boot > lastBootMs + 500)
+        finish(label + ' confirmed by board')
+    }
+  })
+  void window.bondor.sendCommandLong({ command, params, session: s.status.session })
+    .catch(() => finish(label + ' send failed'))
+}
+
+// A single edit is acknowledged by PARAM_VALUE and independently queried.
+// An entry in a slow parameter download must never stand in for a later read.
+function verifyEdit(id: string, value: number): void {
+  const s = useTelemetry.getState()
+  if (!boardFresh(s) || !Number.isFinite(value) || !Number.isFinite(Math.fround(value)) ||
+      (s.armed && (id === 'ATUNE_AXES' || /^MOT_[1-8]_DIRECTION$/.test(id)))) {
+    useTelemetry.setState({ feedback: id + ' edit blocked - check link, value and arm state' })
+    return
+  }
+  if (s.edits[id]?.state === 'pending') return
+  const epoch = connectionEpoch
+  function report(state: EditResult['state'], detail: string): void {
+    if (epoch !== connectionEpoch) return
+    useTelemetry.setState(current => ({
+      edits: { ...current.edits, [id]: { state, detail } }, feedback: id + ' ' + detail
+    }))
+  }
+  report('pending', 'waiting for read-back')
+  let done = false
+  const fail = (): void => {
+    if (!done) report('failed', 'read-back unconfirmed')
+    done = true
+  }
+  void window.bondor.sendParamSet({ id, value, session: s.status.session }).catch(fail)
+  setTimeout(() => {
+    if (done || epoch !== connectionEpoch) return
+    const mark = paramSeq[id] ?? 0
+    void window.bondor.requestParamRead(id).catch(fail)
+    const deadline = Date.now() + (isLoRa(s) ? 4500 : 2000)
+    const timer = setInterval(() => {
+      if (done || epoch !== connectionEpoch) return clearInterval(timer)
+      if (paramSeq[id] > mark) {
+        const result = paramAckLatest[id]
+        done = true
+        const ok = Math.fround(result) === Math.fround(value)
+        report(ok ? 'verified' : 'failed', ok ? 'verified' : 'board returned ' + result)
+        clearInterval(timer)
+      } else if (Date.now() >= deadline) {
+        fail()
+        clearInterval(timer)
+      }
+    }, 50)
+  }, isLoRa(s) ? 600 : 200)
+}
+
+const paramSeq: Record<string, number> = Object.create(null)
+
 export const useTelemetry = create<TelemetryState>((set, get) => ({
   status: { connected: false },
   lastHeartbeatTs: 0,
@@ -289,7 +455,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   statusText: [],
   acks: [],
   paramValues: {},
-  paramCount: 0,
+  paramCount: 0, feedback: '', edits: {},
 
   ingest: (m) => {
     const state = get()
@@ -316,7 +482,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         if (get().fwBehaviourRev < 0 && (autoVersionRequestedAt === null ||
             m.ts < autoVersionRequestedAt || m.ts - autoVersionRequestedAt >= 5000)) {
           autoVersionRequestedAt = m.ts
-          get().sendCommand(MAV_CMD.REQUEST_MESSAGE, [MSG_ID_AUTOPILOT_VERSION])
+          void window.bondor.sendCommandLong({ command: MAV_CMD.REQUEST_MESSAGE, params: [MSG_ID_AUTOPILOT_VERSION], session: m.session })
         }
         break
       }
@@ -326,7 +492,20 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         set({ fwBehaviourRev: Number(f.middlewareSwVersion) })
         break
       }
+      case 'DEBUG_FLOAT_ARRAY': {
+        if (state.recording && f.arrayId === TRACE_ID && f.name === 'CTRL_TRACE' &&
+            Array.isArray(f.data) && ((f.data.length >= 21 && f.data[13] === 1) ||
+              (f.data.length >= 28 && f.data[13] === 2)) &&
+            Number.isSafeInteger(Number(f.timeUsec)) && Number(f.timeUsec) > 0 &&
+            trace?.us !== Number(f.timeUsec) &&
+            Number.isInteger(f.data[12]) && f.data[12] >= 0 && f.data[12] <= 255) {
+          trace = { ts: m.ts, us: Number(f.timeUsec), data: f.data }
+          recRows.push(recSample(state, trace))
+        }
+        break
+      }
       case 'ATTITUDE': {
+        if (Number.isFinite(f.timeBootMs)) lastBootMs = f.timeBootMs
         const roll = Number(f.roll)
         const pitch = Number(f.pitch)
         const yaw = Number(f.yaw)
@@ -351,6 +530,14 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'SYS_STATUS': {
+        // Hengla clears MOTOR_OUTPUTS for several faults, including a missing
+        // expected ESC. This aggregate bit alone cannot diagnose a Pico link.
+        const bit = 0x8000
+        const present = Number(f.onboardControlSensorsPresent)
+        const enabled = Number(f.onboardControlSensorsEnabled)
+        const health = Number(f.onboardControlSensorsHealth)
+        set({ motorHealth: (present & enabled & bit) && Number.isInteger(health)
+          ? { ts: m.ts, ok: !!(health & bit) } : undefined })
         // Legacy summary fallback is identified by firmware revision. Explicit ID wins.
         if (pm1ReportedById || state.fwBehaviourRev < 0 || state.fwBehaviourRev >= 18) break
         const rawVoltage = Number(f.voltageBattery)
@@ -460,6 +647,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
           // only per-parameter acknowledgement the protocol gives us. An in-flight bulk
           // write watches this to know what landed and what needs resending.
           paramAckLatest[id] = Number(f.paramValue)
+          paramSeq[id] = (paramSeq[id] ?? 0) + 1
           pendingParamCount = Number(f.paramCount) || pendingParamCount
           if (!paramFlushTimer) {
             paramFlushTimer = setTimeout(() => {
@@ -492,6 +680,8 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     const previous = get().status
     if (!s.connected || s.session !== previous.session) {
       ++connectionEpoch
+      lastBootMs = 0
+      if (get().recording) get().stopRecording()
       namedTimestamps.clear()
       liveTimestamps.clear()
       esc = new EscReadings()
@@ -516,7 +706,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         mode: FlightMode.MANUAL, roll: NaN, pitch: NaN, yaw: NaN,
         rollspeed: NaN, pitchspeed: NaN, yawspeed: NaN, depth: NaN,
         battVolt: NaN, battVolt2: NaN, battCurr: NaN, rpm: new Array(8).fill(NaN), magnitudeOnly: 0,
-        named: {}, paramValues: {}, paramCount: 0, statusText: s.connected ? [] : get().statusText, acks: []
+        named: {}, motorHealth: undefined, edits: {}, feedback: '', paramValues: {}, paramCount: 0, statusText: s.connected ? [] : get().statusText, acks: []
       })
     }
     set({ status: s })
@@ -540,10 +730,13 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     recLastMode = -1
     recLastArmed = null
     recStatusSeen = statusSequence   // only log lines from here on
+    trace = undefined
     set({ recording: true, recCount: 0 })
     recTimer = setInterval(() => {
       const s = get()
-      recRows.push(recSample(s))
+      // With no trace, retain the ordinary 20 Hz telemetry log. Never
+      // repeat old controller targets to fill a gap.
+      if (!trace || Date.now() - trace.ts >= 150) recRows.push(recSample(s))
 
       // Derive events from state rather than needing every call site to report itself.
       // Mode and arm changes are the two things you always want beside the traces, and
@@ -568,7 +761,8 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   stopRecording: () => {
     if (recTimer) clearInterval(recTimer)
     recTimer = null
-    set({ recording: false })
+    trace = undefined
+    set({ recording: false, recCount: recRows.length })
   },
 
   clearRecording: () => {
@@ -598,12 +792,12 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
 
   arm: (armed) => {
     blackboxEvent('command', armed ? 'ARM' : 'DISARM')
-    void window.bondor.sendCommandLong({ command: MAV_CMD.COMPONENT_ARM_DISARM, params: [armed ? 1 : 0] })
+    boardAction(MAV_CMD.COMPONENT_ARM_DISARM, [armed ? 1 : 0])
   },
 
   setMode: (mode) => {
     blackboxEvent('command', `DO_SET_MODE ${mode}`)
-    void window.bondor.sendCommandLong({ command: MAV_CMD.DO_SET_MODE, params: [1, mode] })
+    boardAction(MAV_CMD.DO_SET_MODE, [1, mode])
   },
 
   sendMove: (type, primary, speed, aux, timeout, requireToken) => {
@@ -626,8 +820,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     return token
   },
 
-  reboot: () =>
-    void window.bondor.sendCommandLong({ command: MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN, params: [1] }),
+  reboot: () => boardAction(MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN, [1]),
 
   requestParams: () => {
     seenParamIdx.clear()
@@ -636,7 +829,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     void window.bondor.requestParamList()
   },
 
-  setParam: (id, value) => void window.bondor.sendParamSet({ id, value }),
+  setParam: verifyEdit,
 
   // Save to flash, and WAIT for the vehicle to say what happened.
   //
@@ -784,7 +977,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     // Fold everything confirmed into the store so the UI reflects the vehicle without
     // waiting for a full re-download.
     const confirmed: Record<string, number> = {}
-    for (const n of written) confirmed[n] = target.get(n) as number
+    for (const n of written) confirmed[n] = paramAckLatest[n]
     if (!stillCurrent()) return cancelled()
     set({ paramValues: { ...get().paramValues, ...confirmed } })
 
@@ -794,10 +987,10 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     }
   },
 
-  sendCommand: (command, params) => void window.bondor.sendCommandLong({ command, params }),
+  sendCommand: boardAction,
 
   sendServo: (channel1Based, us) =>
-    void window.bondor.sendCommandLong({ command: MAV_CMD.DO_SET_SERVO, params: [channel1Based, us] })
+    boardAction(MAV_CMD.DO_SET_SERVO, [channel1Based, us])
 }))
 
 export function reportedPilotSource(now = Date.now()): string | undefined {

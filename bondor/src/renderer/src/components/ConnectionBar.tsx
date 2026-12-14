@@ -27,6 +27,7 @@ import {
 } from '../../../shared/protocol'
 
 export default function ConnectionBar({ title }: { title: string }): JSX.Element {
+  const feedback = useTelemetry((s) => s.feedback)
   const status = useTelemetry((s) => s.status)
   const armed = useTelemetry((s) => s.armed)
   const mode = useTelemetry((s) => s.mode)
@@ -122,7 +123,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
 
-        {connected && (!radio || alive) && (
+        {connected && alive && (
           <>
             <Chip
               size="small"
@@ -134,7 +135,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
           </>
         )}
 
-        {connected && radio && !alive && lastRadio > 0 && (
+        {connected && !alive && (
           <Chip size="small" variant="outlined" label="Vehicle state unknown" />
         )}
         <Chip
@@ -186,6 +187,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
           </Button>
         )}
       </Toolbar>
+      {feedback && <Typography role="status" variant="body2" sx={{ px: 3, pb: 0.75 }}>{feedback}</Typography>}
 
       <Dialog open={open} onClose={() => setOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Connect to SROT</DialogTitle>

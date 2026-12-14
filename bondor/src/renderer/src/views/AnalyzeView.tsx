@@ -8,6 +8,7 @@ import {
   Stack,
   Typography
 } from '@mui/material'
+import { ParamRow } from '../components/ParamControls'
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord'
 import StopIcon from '@mui/icons-material/Stop'
 import DownloadIcon from '@mui/icons-material/Download'
@@ -39,6 +40,7 @@ export default function AnalyzeView(): JSX.Element {
   const [selected, setSelected] = useState<string[]>(['roll', 'pitch', 'yaw'])
   // Recorder state lives in the STORE, not here. Keeping it in component state meant
   // switching tabs unmounted the recorder and destroyed the flight you were capturing.
+  const traceSetting = useTelemetry((s) => s.paramValues.CTRL_TRACE)
   const recording = useTelemetry((s) => s.recording)
   const count = useTelemetry((s) => s.recCount)
   const startRec = useTelemetry((s) => s.startRecording)
@@ -146,15 +148,15 @@ export default function AnalyzeView(): JSX.Element {
               Black box
             </Typography>
             {recording ? (
-              <Button variant="contained" color="error" startIcon={<StopIcon />} onClick={stopRec}>
-                Stop
+              <Button variant="contained" color="error" startIcon={<StopIcon />} onClick={() => { stopRec(); exportCsv() }}>
+                Stop and save
               </Button>
             ) : (
               <Button variant="contained" startIcon={<FiberManualRecordIcon />} onClick={startRec}>
                 Record
               </Button>
             )}
-            <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!count} onClick={exportCsv}>
+            <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!count || recording} onClick={exportCsv}>
               Export CSV
             </Button>
             <Button variant="text" color="inherit" startIcon={<DeleteIcon />} disabled={!count || recording} onClick={clear}>
@@ -169,7 +171,13 @@ export default function AnalyzeView(): JSX.Element {
             />
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            Records all fixed signals + named values at 20 Hz to a CSV you can open in any tool.
+            {named.CTRL_CAP === 2 || traceSetting !== undefined
+              ? 'Enable the PID recording stream for 20 Hz targets, outputs and motor commands. Check boardUs for gaps.'
+              : 'CSV at 20 Hz. Unavailable PID targets and outputs stay blank.'}
+          </Typography>
+          {traceSetting !== undefined && <ParamRow name="CTRL_TRACE" />}
+          <Typography variant="caption" color="text.secondary">
+            Record leaves the board settings unchanged.
           </Typography>
         </CardContent>
       </Card>

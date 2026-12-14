@@ -69,13 +69,17 @@ function stopControl(sendNeutral: boolean): void {
   notify()
 }
 
+function liveBoard(link: ReturnType<typeof useTelemetry.getState>): boolean {
+  return link.status.connected && (isLoRa(link) ? loRaFresh(link) :
+    link.lastHeartbeatTs > 0 && Date.now() - link.lastHeartbeatTs < 3000)
+}
+
 function tick(): void {
   const now = performance.now()
   if (enabled && now - lastTick > 200) stopControl(true)
   lastTick = now
   const link = useTelemetry.getState()
-  if (enabled && (!link.status.connected || link.status.session !== enabledSession ||
-      (isLoRa(link) && !loRaFresh(link)))) stopControl(false)
+  if (enabled && (!liveBoard(link) || link.status.session !== enabledSession)) stopControl(false)
   const pads = navigator.getGamepads()
   if (enabledPad && !pads.some((p) => p?.connected && p.mapping === 'standard' &&
       p.index === enabledPad?.index && p.id === enabledPad.id)) stopControl(true)
@@ -146,7 +150,7 @@ export function usePad(hz = 15): PadLive & { enabled: boolean; setEnabled: (v: b
     setEnabled: (v: boolean) => {
       if (!v) { stopControl(true); return }
       const link = useTelemetry.getState()
-      if (!link.status.connected || !live.connected || (isLoRa(link) && !loRaFresh(link))) return
+      if (!liveBoard(link) || !live.connected) return
       const pad = navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard' &&
         p.axes.length >= 4 && p.id === live.name)
       if (!pad) return
