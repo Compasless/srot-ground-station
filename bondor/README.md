@@ -153,7 +153,11 @@ Setup → Motors requests one active channel for ten seconds per click, or all a
 
 Arm and mode indicators come from HEARTBEAT. Command acknowledgement only means the board received a command. Calibration outcomes use board messages. Payload channels provide no physical position feedback. A single parameter edit requests a separate read and displays the returned value. Verify the separate save outcome for persistence.
 
-Analyze → Record → Stop and save writes the sample CSV and available events. The 20 Hz sampler includes roll/pitch/yaw in degrees, rates in rad/s, positive-down depth, RPM and named values. On direct links with CTRL_CAP=1 it requests a temporary 10 Hz CTRL_TRACE from Hengla. Each distinct boardUs identifies one control snapshot. Rate targets and filtered rates use rad/s, attitude uses radians, depth uses metres. dshot1..8 are the controller demand codes before output permission, not measurements of electrical output. Unsupported, inactive or stale fields are blank. The stream expires automatically after a client disconnect. The radio bridge does not carry CTRL_TRACE.
+Analyze → Record → Stop and save writes the sample CSV and available events. The 20 Hz sampler includes roll/pitch/yaw in degrees, rates in rad/s, positive-down depth, RPM and named values.
+
+On a direct link, set CTRL_TRACE to On and confirm read-back before recording. This persistent parameter selects the 20 Hz firmware stream. Switch it off after capture to resume timing and ESC reply counters. The radio bridge does not carry it. Record alone never edits the board.
+
+Use boardUs (ESP32 boot microseconds) for sample spacing. Each received tick gets its own row. Target angles targetRollRad, targetPitchRad and targetYawRad use radians. Rate targets and gyro use rad/s. Depth uses metres. pidRoll, pidPitch, pidYaw and pidDepth are normalized controller returns including feedforward or damping. dshot1..8 are post-mixer command codes before downstream output permission. A blank indicates an inactive output, absent target or missing sample. In particular, yaw rate steering has no heading target. Inspect the independent RPM validity and direction flags before comparing demand and response.
 
 On firmware exposing ATUNE_AXES, Tuning shows the available axis combinations. Select while disarmed and wait for read-back. A failed rate skips its matching angle. Check status messages and refresh gains after completion to distinguish partial acceptance from a full tune.
 

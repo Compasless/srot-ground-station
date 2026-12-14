@@ -127,22 +127,12 @@ export function blackboxEvent(kind: BlackboxEvent['kind'], detail: string): void
 }
 
 /** One sample: fixed signals + every NAMED_VALUE_FLOAT + mode/armed. */
-// SROT DEBUG_FLOAT_ARRAY "CTRL_TRACE" v1. The controller emits one snapshot
-// of rate setpoints and demand. An older controller leaves these cells empty.
+// Log received controller ticks directly. A delayed router packet can
+// contain more than one tick between renderer timer callbacks.
 const TRACE_ID = 21315
-let trace: { ts: number; us: number; data: number[] } | undefined
-let traceRenewed = 0
-function traceLease(s: TelemetryState, enable: boolean): void {
-  if (!boardFresh(s) || isLoRa(s) || (enable && s.named.CTRL_CAP !== 1)) return
-  if (enable && traceRenewed && Date.now() - traceRenewed < 2000) return
-  if (!enable && !traceRenewed) return
-  traceRenewed = enable ? Date.now() : 0
-  void window.bondor.sendCommandLong({ command: 511, params: [350, enable ? 100000 : -1, TRACE_ID],
-    session: s.status.session }).catch(() => { /* the lease expires on its own */ })
-}
-
-function traceSample(out: Record<string, number>): void {
-  const live = trace && Date.now() - trace.ts < 500 ? trace : undefined
+type Trace = { ts: number; us: number; data: number[] }
+let trace: Trace | undefined
+function traceSample(out: Record<string, number>, live?: Trace): void {
   const d = live?.data ?? []
   out.boardUs = live?.us ?? NaN
   for (let i = 0; i < 8; ++i) out['dshot' + (i + 1)] = d[12] & (1 << i) ? d[i] : NaN
@@ -150,9 +140,12 @@ function traceSample(out: Record<string, number>): void {
     'activeMask', 'traceSchema', 'gyroRollRadS', 'gyroPitchRadS', 'gyroYawRadS',
     'controlRollRad', 'controlPitchRad', 'controlYawRad', 'controlDepthM']
   fields.forEach((field, i) => { out[field] = d[8 + i] ?? NaN })
+  const targets = ['targetRollRad', 'targetPitchRad', 'targetYawRad',
+    'pidRoll', 'pidPitch', 'pidYaw', 'pidDepth']
+  targets.forEach((field, i) => { out[field] = d[13] === 2 ? d[21 + i] : NaN })
 }
 
-function recSample(s: TelemetryState): Record<string, number> {
+function recSample(s: TelemetryState, sample?: Trace): Record<string, number> {
   const DEG = 180 / Math.PI
   const out: Record<string, number> = {
     t: recElapsed(),
@@ -167,7 +160,7 @@ function recSample(s: TelemetryState): Record<string, number> {
     battV: s.battVolt,
     battA: s.battCurr
   }
-  traceSample(out)
+  traceSample(out, sample)
   s.rpm.forEach((r, i) => (out[`rpm${i + 1}`] = r))
   // Every named value, so DEPTH_CMD/ERR/OUT, MIX_*, AT_*, YAW_REF etc. are all captured
   // without having to know in advance which one will matter.
@@ -462,9 +455,13 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       }
       case 'DEBUG_FLOAT_ARRAY': {
         if (state.recording && f.arrayId === TRACE_ID && f.name === 'CTRL_TRACE' &&
-            Array.isArray(f.data) && f.data.length >= 21 && f.data[13] === 1 &&
+            Array.isArray(f.data) && ((f.data.length >= 21 && f.data[13] === 1) ||
+              (f.data.length >= 28 && f.data[13] === 2)) &&
+            Number.isSafeInteger(Number(f.timeUsec)) && Number(f.timeUsec) > 0 &&
+            trace?.us !== Number(f.timeUsec) &&
             Number.isInteger(f.data[12]) && f.data[12] >= 0 && f.data[12] <= 255) {
           trace = { ts: m.ts, us: Number(f.timeUsec), data: f.data }
+          recRows.push(recSample(state, trace))
         }
         break
       }
@@ -637,7 +634,6 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     if (!s.connected || s.session !== previous.session) {
       ++connectionEpoch
       lastBootMs = 0
-      traceRenewed = 0
       if (get().recording) get().stopRecording()
       namedTimestamps.clear()
       liveTimestamps.clear()
@@ -688,12 +684,12 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     recLastArmed = null
     recStatusSeen = statusSequence   // only log lines from here on
     trace = undefined
-    traceRenewed = 0
     set({ recording: true, recCount: 0 })
     recTimer = setInterval(() => {
       const s = get()
-      traceLease(s, true)
-      recRows.push(recSample(s))
+      // With no trace, retain the ordinary 20 Hz telemetry log. Never
+      // repeat old controller targets to fill a gap.
+      if (!trace || Date.now() - trace.ts >= 150) recRows.push(recSample(s))
 
       // Derive events from state rather than needing every call site to report itself.
       // Mode and arm changes are the two things you always want beside the traces, and
@@ -718,9 +714,8 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   stopRecording: () => {
     if (recTimer) clearInterval(recTimer)
     recTimer = null
-    traceLease(get(), false)
     trace = undefined
-    set({ recording: false })
+    set({ recording: false, recCount: recRows.length })
   },
 
   clearRecording: () => {
