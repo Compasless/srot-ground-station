@@ -34,6 +34,13 @@ export default function ModesView(): JSX.Element {
   const setMode = useTelemetry((s) => s.setMode)
   const acks = useTelemetry((s) => s.acks)
   const connected = useBoardLive()
+  const armed = useTelemetry((s) => s.armed)
+  const mode = useTelemetry((s) => s.mode)
+  // Match Hengla admission. Mode selection remains available while disarmed.
+  const moveReady = connected && armed && mode !== FlightMode.SURFACE
+  const maneuverReady = moveReady && [
+    FlightMode.MANUAL, FlightMode.ACRO, FlightMode.STABILIZE, FlightMode.DEPTH_HOLD
+  ].includes(mode)
   const moveState = useTelemetry((s) => s.named.MV_STATE)
   const moveProgress = useTelemetry((s) => s.named.MV_PROG)
 
@@ -75,7 +82,7 @@ export default function ModesView(): JSX.Element {
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             The board executes and brakes timed moves in AUTO. Turn takes a yaw rate and a relative
-            or absolute heading.
+            or absolute heading. Moves require a live armed vehicle outside Surface mode.
           </Typography>
           <Stack spacing={2}>
             <TextField select label="Move" value={type} onChange={(e) => setType(Number(e.target.value))}>
@@ -132,7 +139,7 @@ export default function ModesView(): JSX.Element {
               />
             )}
             <TextField label="timeout s (0 = default)" value={timeout} onChange={(e) => setTimeoutS(e.target.value)} />
-            <Button variant="contained" onClick={fire} disabled={!connected || (measured &&
+            <Button variant="contained" onClick={fire} disabled={!moveReady || (measured &&
               (!distanceReady || !validDistanceMove(Number(primary), Number(speed), distanceAxis, Number(timeout))))}>
               Send move
             </Button>
@@ -186,19 +193,19 @@ export default function ModesView(): JSX.Element {
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Stunt spins (the ESP32 owns the maneuver and re-levels), the complex pattern, and quick
-            mode switches. Vehicle must be armed for spins.
+            mode switches. Spins and Pattern require an armed vehicle in Manual, Acro, Stabilize or Depth Hold.
           </Typography>
           <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
-            <Button variant="outlined" disabled={!connected} onClick={() => sendCommand(MAV_CMD.USER_1, [1])}>
+            <Button variant="outlined" disabled={!maneuverReady} onClick={() => sendCommand(MAV_CMD.USER_1, [1])}>
               Yaw spin
             </Button>
-            <Button variant="outlined" disabled={!connected} onClick={() => sendCommand(MAV_CMD.USER_2, [1])}>
+            <Button variant="outlined" disabled={!maneuverReady} onClick={() => sendCommand(MAV_CMD.USER_2, [1])}>
               Pitch flip
             </Button>
-            <Button variant="outlined" disabled={!connected} onClick={() => sendCommand(MAV_CMD.USER_3, [1])}>
+            <Button variant="outlined" disabled={!maneuverReady} onClick={() => sendCommand(MAV_CMD.USER_3, [1])}>
               Roll spin
             </Button>
-            <Button variant="outlined" disabled={!connected} onClick={() => sendCommand(MAV_CMD.USER_4, [0])}>
+            <Button variant="outlined" disabled={!maneuverReady} onClick={() => sendCommand(MAV_CMD.USER_4, [0])}>
               Pattern
             </Button>
             <Box sx={{ flexGrow: 1 }} />
