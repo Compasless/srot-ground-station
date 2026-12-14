@@ -79,7 +79,7 @@ Full details, the view-by-view layout and the connection options are in
 
 | Link | How |
 |---|---|
-| **USB serial** (default) | Direct USB defaults to 1000000 baud. Select 115200 for the USB-to-LoRa bridge and standard 115200 firmware. Saved baud selections are retained. Opens with DTR/RTS de-asserted so it will not reset the ESP32. |
+| **USB serial** (default) | Direct USB and the USB-to-LoRa bridge default to 115200 baud. Select 1000000 only for firmware built for it. Saved baud selections are retained. Opens with DTR/RTS de-asserted so it will not reset the ESP32. |
 | **LoRa** | Flash both ESP32s with the paired LoRa v2 code, then connect Bondor to the ground module's COM port. Use the LoRa tab for telemetry rate, age, deliveries, SNR and command receipt time. |
 | **UDP** | Bind 14550 and auto-learn the vehicle, or set an explicit host:port (e.g. a Pi/BlueOS router). |
 
