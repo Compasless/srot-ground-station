@@ -196,9 +196,12 @@ export const SERVO_FUNCTIONS = [
 
 export const DIRECT_USB_BAUD = 115_200
 
+export const TCP_HOST = '10.42.0.2'
+export const TCP_PORT = 5760
+
 export interface ConnectOptions {
-  kind: 'udp' | 'serial' | 'mavlink2rest'
-  // udp: bind locally and talk to the vehicle at host:port (or listen-only if host omitted)
+  kind: 'tcp' | 'udp' | 'serial' | 'mavlink2rest'
+  // TCP connects to host:port. UDP can bind locally and talk to the vehicle at host:port (or listen-only if host omitted)
   host?: string
   port?: number
   localPort?: number
@@ -257,7 +260,7 @@ export interface ParamSetArgs {
 
 export interface ConnectionStatus {
   connected: boolean
-  session?: number // changes whenever an explicit connect/disconnect retires a link
+  session?: number // changes on every disconnect or redial
   kind?: ConnectOptions['kind']
   detail?: string
   error?: string

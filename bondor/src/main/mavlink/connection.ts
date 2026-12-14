@@ -3,7 +3,7 @@
 //
 //  Transport-agnostic: owns the MAVLink 2 codec (node-mavlink), the GCS heartbeat,
 //  and the command senders, and pipes bytes through a pluggable MavlinkLink
-//  (UDP or serial/USB). Decoded messages are handed up as generic { name, id,
+//  (TCP, UDP or serial/USB). Decoded messages are handed up as generic { name, id,
 //  fields } objects so the renderer needs no MAVLink codec.
 // =============================================================================
 
@@ -16,6 +16,7 @@ import {
 } from 'node-mavlink'
 import { minimal, common, ardupilotmega } from 'mavlink-mappings'
 import {
+  MAV_CMD,
   GCS_SYSTEM_ID,
   GCS_COMPONENT_ID,
   TARGET_SYSTEM_ID,
@@ -28,6 +29,7 @@ import {
   type MavMessage
 } from '../../shared/protocol'
 import type { LinkStatus, MavlinkLink } from './link'
+import { TcpLink } from './tcpLink'
 import { UdpLink } from './udpLink'
 import { SerialLink } from './serialLink'
 
@@ -65,6 +67,10 @@ export class MavlinkConnection {
   // A retired transport may still emit close/error/data after its successor opens.
   // Bind every asynchronous callback to the connection that created it.
   private session = 0
+  private retry?: NodeJS.Timeout
+  private retryMs = 500
+  private lastMotor?: { index: number; until: number }
+  private lastStick?: number
   private traceSequence = 0
   private traceStamp?: number
   private traceDelta?: number
@@ -93,6 +99,11 @@ export class MavlinkConnection {
 
   connect(opts: ConnectOptions): void {
     this.disconnect()
+    this.retryMs = 500
+    this.open(opts)
+  }
+
+  private open(opts: ConnectOptions): void {
     const session = this.session
 
     this.traceSequence = 0
@@ -112,6 +123,17 @@ export class MavlinkConnection {
       },
       onStatus: (s: LinkStatus) => {
         if (session !== this.session) return
+        if (!s.connected && opts.kind === 'tcp') {
+          this.retire()
+          const delay = this.retryMs
+          this.retryMs = Math.min(delay * 2, 5000)
+          this.retry = setTimeout(() => {
+            this.retry = undefined
+            this.open(opts)
+          }, delay)
+          this.setStatus({ ...s, kind: 'tcp', waiting: 'Retrying in ' + delay / 1000 + ' s' })
+          return
+        }
         this.setStatus({ ...s, kind: opts.kind })
         if (s.connected) this.startHeartbeat()
         else this.stopHeartbeat()
@@ -119,6 +141,10 @@ export class MavlinkConnection {
     }
 
     switch (opts.kind) {
+      case 'tcp':
+        this.setStatus({ connected: false, kind: 'tcp', waiting: 'Connecting to router...' })
+        this.link = new TcpLink(opts, cb)
+        break
       case 'udp':
         this.link = new UdpLink(opts, cb)
         break
@@ -129,13 +155,32 @@ export class MavlinkConnection {
         this.setStatus({
           connected: false,
           kind: opts.kind,
-          error: 'MAVLink2Rest transport not implemented yet — use Direct UDP or USB.'
+          error: 'MAVLink2Rest transport not implemented yet — use TCP, Direct UDP or USB.'
         })
     }
   }
 
   disconnect(): void {
+    // Only release inputs that this session was actively driving. A passive
+    // observer must never send a neutral over another pilot's commands.
+    if (this.link instanceof TcpLink && this.link.fresh()) {
+      const now = performance.now()
+      if (this.lastMotor && now < this.lastMotor.until) {
+        this.sendCommandLong({ command: MAV_CMD.DO_MOTOR_TEST, params: [this.lastMotor.index, 0, 0, 1], session: this.session })
+      }
+      if (this.lastStick !== undefined && now - this.lastStick < 500) {
+        this.sendManualControl({ x: 0, y: 0, z: 500, r: 0, buttons: 0, session: this.session })
+      }
+    }
+    this.retire()
+    this.setStatus({ connected: false })
+  }
+
+  private retire(): void {
+    if (this.retry) clearTimeout(this.retry)
+    this.retry = undefined
     ++this.session
+    this.lastMotor = this.lastStick = undefined
     this.stopHeartbeat()
     const retired = this.link
     this.link = null
@@ -144,7 +189,6 @@ export class MavlinkConnection {
     this.parser?.destroy()
     this.splitter = null
     this.parser = null
-    this.setStatus({ connected: false })
   }
 
   private handlePacket(packet: any): void {
@@ -163,6 +207,10 @@ export class MavlinkConnection {
     for (const f of clazz.FIELDS) {
       const v = data[f.name]
       fields[f.name] = typeof v === 'bigint' ? Number(v) : v
+    }
+    if (clazz.MSG_NAME === 'HEARTBEAT' && this.link instanceof TcpLink) {
+      this.link.boardHeartbeat()
+      this.retryMs = 500
     }
     if (clazz.MSG_NAME === 'COMMAND_ACK') {
       // MAVLink 2 extensions identify the command recipient. Zero is the legacy /
@@ -218,9 +266,21 @@ export class MavlinkConnection {
     })
   }
 
+  private canCommand(session?: number, disarm = false): boolean {
+    if (this.link instanceof TcpLink) {
+      return this.status.connected && session === this.session && (disarm || this.link.fresh())
+    }
+    return session === undefined || session === this.session
+  }
+
   sendCommandLong(args: CommandLongArgs): void {
-    if (args.session !== undefined && args.session !== this.session) return
+    // The renderer permits an explicit Disarm even before the next heartbeat.
+    const disarm = args.command === MAV_CMD.COMPONENT_ARM_DISARM && args.params?.[0] === 0
+    if (!this.canCommand(args.session, disarm)) return
     const p = args.params ?? []
+    if (args.command === MAV_CMD.DO_MOTOR_TEST) {
+      this.lastMotor = p[2] ? { index: p[0], until: performance.now() + 1000 } : undefined
+    }
     const c = new common.CommandLong()
     c.targetSystem = args.targetSystem ?? TARGET_SYSTEM_ID
     c.targetComponent = args.targetComponent ?? TARGET_COMPONENT_ID
@@ -237,7 +297,9 @@ export class MavlinkConnection {
   }
 
   sendManualControl(a: ManualControlArgs): void {
-    if (a.session !== undefined && a.session !== this.session) return
+    if (!this.canCommand(a.session)) return
+    const neutral = a.x === 0 && a.y === 0 && a.z === 500 && a.r === 0 && a.buttons === 0
+    this.lastStick = neutral ? undefined : performance.now()
     const mc = new common.ManualControl()
     mc.target = TARGET_SYSTEM_ID
     mc.x = Math.round(a.x)
@@ -249,7 +311,7 @@ export class MavlinkConnection {
   }
 
   sendParamSet(a: ParamSetArgs): void {
-    if (a.session !== undefined && a.session !== this.session) return
+    if (!this.canCommand(a.session)) return
     const ps = new common.ParamSet()
     ps.targetSystem = TARGET_SYSTEM_ID
     ps.targetComponent = TARGET_COMPONENT_ID
