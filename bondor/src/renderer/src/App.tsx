@@ -145,6 +145,7 @@ export default function App(): JSX.Element {
       <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <ConnectionBar title={current.label} />
         <Box
+          key={current.id}
           sx={{
             flexGrow: 1,
             minHeight: 0,
