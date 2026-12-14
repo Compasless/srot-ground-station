@@ -369,8 +369,10 @@ export function boardFresh(s: TelemetryState, now = Date.now()): boolean {
 export function poolHealth(s: TelemetryState, now = Date.now()) {
   const live = boardFresh(s, now)
   const n: Record<string, number> = live ? s.named : {}
+  // LoRa has no KILL_FAULT field. The board raises KILL for an encoder fault as well as
+  // a cut, and the bridge sends NaN while the power board is silent, so 0 there is clear.
   const hall = n.KILL === 1 ? 'CUT' : n.KILL_FAULT === 1 ? 'Encoder fault'
-    : n.KILL === 0 && n.KILL_FAULT === 0 ? 'CLEAR' : 'Unknown'
+    : n.KILL === 0 && (n.KILL_FAULT === 0 || (isLoRa(s) && n.KILL_FAULT === undefined)) ? 'CLEAR' : 'Unknown'
   const identity = n.PIC_SCHEMA === 0 ? 'Unavailable'
     : n.PIC_SCHEMA === 1 && Number.isInteger(n.PIC_PROTO) && n.PIC_PROTO > 0
       ? 'Protocol ' + n.PIC_PROTO : 'Unknown'
