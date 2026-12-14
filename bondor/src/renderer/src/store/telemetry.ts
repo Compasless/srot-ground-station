@@ -14,6 +14,7 @@ import { EscReadings } from './escReadings'
 import { knownThrusterFrame, thrusterRoles } from '../metadata/thrusterFrames'
 import {
   FlightMode,
+  FLIGHT_MODE_LABELS,
   MAV_CMD,
   MavResult,
   MoveType,
@@ -393,6 +394,14 @@ export function poolHealth(s: TelemetryState, now = Date.now()) {
 let actionId = 0
 let lastBootMs = 0
 
+function modeName(mode: number): string {
+  return FLIGHT_MODE_LABELS[mode] ?? 'Mode ' + mode
+}
+
+function modeConfirmation(mode: number): string {
+  return modeName(mode) + ' confirmed by board'
+}
+
 // Only a later board heartbeat can establish armed state or the selected mode.
 // Other commands acknowledge admission. Do not infer physical completion.
 function boardAction(command: number, params: number[] = []): void {
@@ -434,7 +443,7 @@ function boardAction(command: number, params: number[] = []): void {
       if (command === MAV_CMD.COMPONENT_ARM_DISARM && next.armed === !disarm ||
           command === MAV_CMD.DO_SET_MODE && next.mode === params[1] ||
           command === MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN && boot > lastBootMs + 500)
-        finish(label + ' confirmed by board')
+        finish(command === MAV_CMD.DO_SET_MODE ? modeConfirmation(next.mode) : label + ' confirmed by board')
     }
   })
   void window.bondor.sendCommandLong({ command, params, session: s.status.session })
@@ -533,7 +542,12 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         if (state.lastHeartbeatTs && mode !== state.mode)
           blackboxEvent('mode', 'mode ' + state.mode + ' -> ' + mode, m)
         if (armed !== state.armed) blackboxEvent('arm', armed ? 'ARMED' : 'DISARMED', m)
-        set({ lastHeartbeatTs: m.ts, armed, mode })
+        // A requested mode can appear for only one heartbeat before the
+        // controller falls back. Never leave that acknowledgement on screen.
+        const feedback = mode !== state.mode && state.feedback === modeConfirmation(state.mode)
+          ? modeName(state.mode) + ' ended - board switched to ' + modeName(mode)
+          : state.feedback
+        set({ lastHeartbeatTs: m.ts, armed, mode, feedback })
         // Retry unanswered discovery on live heartbeats, including after renderer reload.
         if (get().paramCount === 0 && (autoParamsRequestedAt === null ||
             m.ts < autoParamsRequestedAt || m.ts - autoParamsRequestedAt >= 5000)) {
@@ -1140,6 +1154,7 @@ export function wireTelemetry(): void {
       !name.startsWith('LORA_') && !['USB_RX', 'UP_TX', 'UL_RX', 'UL_DROP'].includes(name) &&
       now - stamp >= namedLifetime(name))
     const updates: Partial<TelemetryState> = {}
+    if (!boardFresh(state, now) && state.feedback === modeConfirmation(state.mode)) updates.feedback = ''
     if (expired.length) {
       const named = { ...state.named }
       for (const [name] of expired) {
