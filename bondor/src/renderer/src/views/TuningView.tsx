@@ -11,7 +11,7 @@ import {
   Typography
 } from '@mui/material'
 import { useTelemetry } from '../store/telemetry'
-import { ParamGroups } from '../components/ParamControls'
+import { ParamGroups, ParamRow } from '../components/ParamControls'
 import LiveChart from '../components/LiveChart'
 import { FlightMode, FLIGHT_MODE_LABELS } from '../../../shared/protocol'
 
@@ -25,6 +25,7 @@ export default function TuningView(): JSX.Element {
   const arm = useTelemetry((s) => s.arm)
   const setParam = useTelemetry((s) => s.setParam)
   const saveParams = useTelemetry((s) => s.saveParams)
+  const axes = useTelemetry((s) => s.paramValues.ATUNE_AXES)
   const mtuneEn = useTelemetry((s) => s.paramValues['MTUNE_EN'])
   const lastMsg = useTelemetry((s) => s.statusText[s.statusText.length - 1])
 
@@ -34,7 +35,7 @@ export default function TuningView(): JSX.Element {
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' } }}>
       {/* PID groups */}
       <Box sx={{ minWidth: 0 }}>
-        <ParamGroups groups={['Attitude PID', 'Depth', 'Model-based']} defaultOpen="Attitude PID" />
+        <ParamGroups groups={['Attitude PID', 'Rate filters and limits', 'Depth', 'Model-based']} defaultOpen="Attitude PID" />
       </Box>
 
       {/* Live response + tune consoles */}
@@ -66,17 +67,21 @@ export default function TuningView(): JSX.Element {
               <Chip size="small" variant="outlined" label={FLIGHT_MODE_LABELS[mode] ?? mode} />
             </Stack>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-              Relay auto-tune of the rate → angle → depth PIDs. Enter the mode, then arm. A tumble /
+              Relay auto-tune of the rate → angle → depth PIDs. Select only from an armed pilot mode. Selection starts the tune. A tumble /
               spin-out / depth-runaway aborts and disarms automatically.
             </Typography>
+            {axes !== undefined && <ParamRow name="ATUNE_AXES" />}
             <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
-              <Button variant="outlined" disabled={!connected} onClick={() => setMode(FlightMode.AUTOTUNE)}>
+              <Button variant="outlined" disabled={!connected || !armed} onClick={() => setMode(FlightMode.AUTOTUNE)}>
                 Enter Autotune
               </Button>
               <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>
                 {armed ? 'Disarm' : 'Arm'}
               </Button>
-              <Button variant="text" disabled={!connected} onClick={() => void saveParams()}>
+              <Button variant="text" disabled={!connected} onClick={async () => {
+                const result = await saveParams()
+                useTelemetry.setState({ feedback: `Gain save · ${result.state}` })
+              }}>
                 Save gains
               </Button>
             </Stack>
@@ -103,7 +108,7 @@ export default function TuningView(): JSX.Element {
                 }
                 label="Enable"
               />
-              <Button variant="outlined" disabled={!connected || mtuneEn !== 1} onClick={() => setMode(FlightMode.MOTOR_TUNE)}>
+              <Button variant="outlined" disabled={!connected || !armed || mtuneEn !== 1} onClick={() => setMode(FlightMode.MOTOR_TUNE)}>
                 Enter Motor Tune
               </Button>
               <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>

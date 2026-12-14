@@ -19,6 +19,9 @@ import { GROUP_ORDER, getParamMeta } from '../metadata/srotParams'
 export function ParamRow({ name }: { name: string }): JSX.Element {
   const value = useTelemetry((s) => s.paramValues[name])
   const setParam = useTelemetry((s) => s.setParam)
+  const result = useTelemetry((s) => s.edits[name])
+  const armed = useTelemetry((s) => s.armed)
+  const disabled = result?.state === 'pending' || (armed && (name === 'ATUNE_AXES' || /^MOT_[1-8]_DIRECTION$/.test(name)))
   const meta = getParamMeta(name)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
@@ -51,8 +54,9 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
           {meta.help ? ` · ${meta.help}` : ''}
         </Typography>
       </Box>
+      {result && <Typography variant="caption" color={result.state === 'failed' ? 'error' : 'text.secondary'}>{result.detail}</Typography>}
       {meta.options ? (
-        <TextField select size="small" value={value ?? ''} onChange={(e) => commit(Number(e.target.value))} sx={{ width: 190 }}>
+        <TextField select disabled={disabled} size="small" value={value ?? ''} onChange={(e) => commit(Number(e.target.value))} sx={{ width: name === 'ATUNE_AXES' ? 265 : 190 }}>
           {meta.options.map((o) => (
             <MenuItem key={o.value} value={o.value}>
               {o.label}
@@ -62,7 +66,7 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
       ) : (
         <TextField
           size="small"
-          type="number"
+          disabled={disabled} type="number"
           value={shown}
           onFocus={() => {
             setEditing(true)
@@ -71,7 +75,7 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => commit(Number(draft), draft)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') commit(Number(draft), draft)
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
           }}
           inputProps={{ step, min: meta.min, max: meta.max }}
           InputProps={{
