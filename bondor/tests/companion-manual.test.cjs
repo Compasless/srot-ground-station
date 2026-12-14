@@ -21,6 +21,7 @@ function diveView(state) {
     if (name === '@mui/material') return new Proxy({}, { get: () => element })
     if (name === '../store/escReadings') return fresh('renderer/src/store/escReadings.ts')
     if (name === '../store/telemetry') return {
+      rpmWarning: require(root + '/renderer/src/store/telemetry.ts').rpmWarning,
       armBlockReason: require(root + '/renderer/src/store/telemetry.ts').armBlockReason,
       temperatureHint: require(root + '/renderer/src/store/telemetry.ts').temperatureHint,
       useTelemetry: select => select(state), useThrottledTelemetry: () => state,
@@ -114,8 +115,24 @@ test('pool arm buttons explain missing telemetry and keep Disarm enabled', () =>
   }
   const render = diveView(state)
   assert.match(render(), /data-disabled="yes">Arm</)
-  assert.match(render(), /Arm blocked.*switch.*M7/)
+  assert.match(render(), /Arm blocked.*switch/)
+  assert.match(render(), /Missing RPM.*M7/)
   state.armed = true
   assert.match(render(), /<div>Disarm</)
   assert.doesNotMatch(render(), /Arm blocked/)
+})
+
+test('one missing RPM warns by motor beside an enabled Arm when the other checks pass', () => {
+  const state = {
+    status: { connected: true }, paramValues: { DSHOT_BIDIR: 1, FS_BAT_ENABLE: 1, FS_BAT_VOLTAGE: 13.2, LEAK_EN: 1 },
+    lastHeartbeatTs: 10000, sessionStartedAt: 1, battVolt2: 15.2, motorHealth: { ok: true, ts: 9990 },
+    named: { FRAME_ACT: 4, RPM_VALID: 0x6f, KILL: 0, KILL_FAULT: 0, LEAK: 0, BARO_HEALT: 0 },
+    lastKnown: {}, rpm: [], mode: 19, fwBehaviourRev: 20, armed: false
+  }
+  const render = diveView(state)
+  assert.match(render(), /<div>Arm<\/div>/)
+  assert.match(render(), /Missing RPM.*M5</)
+  assert.doesNotMatch(render(), /Arm blocked/)
+  state.named.RPM_VALID = 127
+  assert.doesNotMatch(render(), /Missing RPM/)
 })

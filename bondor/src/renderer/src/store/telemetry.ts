@@ -414,11 +414,17 @@ export function armBlockReason(s: TelemetryState, now = Date.now()): string | un
   else if (s.paramValues.FS_BAT_ENABLE > 0 && s.battVolt2 < s.paramValues.FS_BAT_VOLTAGE)
     reasons.push('propulsion battery low')
   if (h.outputs === 'Unhealthy') reasons.push('motor outputs unhealthy')
-  if (s.paramValues.DSHOT_BIDIR !== 0 && h.missing !== 'None')
-    reasons.push(h.missing === 'Unknown' ? 'ESC telemetry unknown' : 'missing RPM ' + h.missing)
   if (s.paramValues.LEAK_EN > 0 && s.named.LEAK === 1) reasons.push('leak detected')
   if (reasons.length && isLoRa(s)) reasons.push('verify on the direct link')
   return reasons.length ? 'Arm blocked - ' + reasons.join(', ') : undefined
+}
+
+// RPM validity is diagnostic. The board separately reports output health.
+export function rpmWarning(s: TelemetryState, now = Date.now()): string | undefined {
+  if (s.paramValues.DSHOT_BIDIR === 0 || !boardFresh(s, now)) return undefined
+  const { missing } = poolHealth(s, now)
+  if (missing === 'None') return undefined
+  return missing === 'Unknown' ? 'RPM telemetry unknown' : 'Missing RPM - ' + missing
 }
 
 let actionId = 0

@@ -14,7 +14,7 @@ import {
   Tabs,
   Typography
 } from '@mui/material'
-import { armBlockReason, isLoRa, loRaFresh, temperatureHint, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { armBlockReason, rpmWarning, isLoRa, loRaFresh, temperatureHint, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
 import { motorTestHold, type MotorProgress } from '../utils/motorTestHold'
 import { knownThrusterFrame, thrusterRoles } from '../metadata/thrusterFrames'
 import { ParamGroups } from '../components/ParamControls'
@@ -172,11 +172,13 @@ function MotorsTab(): JSX.Element {
   const ready = useTelemetry((s) => motorReady(s, now))
   const live = useTelemetry(s => s.lastHeartbeatTs > 0 && now - s.lastHeartbeatTs < 3000 && (!isLoRa(s) || loRaFresh(s, now)))
   const blocked = useTelemetry(s => !s.armed && armBlockReason(s, now))
+  const rpmNotice = useTelemetry(s => !s.armed && rpmWarning(s, now))
   const canStart = ready && !progress && throttle !== 0
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 720 }}>
       {blocked && <Alert severity="warning">{blocked}</Alert>}
+      {rpmNotice && <Alert severity="warning">{rpmNotice}</Alert>}
       {!frameReady && <Alert severity="warning">Waiting for the active thruster frame from SROT.</Alert>}
       {activeFrame !== undefined && requestedFrame !== undefined && activeFrame !== requestedFrame &&
         <Alert severity="warning">Frame selection is pending reboot. Motor tests use active frame {activeFrame}.</Alert>}

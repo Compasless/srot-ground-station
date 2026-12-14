@@ -11,7 +11,7 @@ import {
   Switch,
   Typography
 } from '@mui/material'
-import { armBlockReason, useLinkClock, useTelemetry } from '../store/telemetry'
+import { armBlockReason, rpmWarning, useLinkClock, useTelemetry } from '../store/telemetry'
 import { ParamGroups, ParamRow } from '../components/ParamControls'
 import LiveChart from '../components/LiveChart'
 import { FlightMode, FLIGHT_MODE_LABELS } from '../../../shared/protocol'
@@ -33,6 +33,7 @@ export default function TuningView(): JSX.Element {
 
   const now = useLinkClock()
   const blocked = useTelemetry(s => !s.armed && armBlockReason(s, now))
+  const rpmNotice = useTelemetry(s => !s.armed && rpmWarning(s, now))
   const running = mode === FlightMode.AUTOTUNE || mode === FlightMode.MOTOR_TUNE
 
   return (
@@ -80,6 +81,7 @@ export default function TuningView(): JSX.Element {
                 Enter Autotune
               </Button>
               {blocked && <Alert severity="warning">{blocked}</Alert>}
+              {rpmNotice && <Alert severity="warning">{rpmNotice}</Alert>}
               <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected || !!blocked} onClick={() => arm(!armed)}>
                 {armed ? 'Disarm' : 'Arm'}
               </Button>
@@ -117,6 +119,7 @@ export default function TuningView(): JSX.Element {
                 Enter Motor Tune
               </Button>
               {blocked && <Alert severity="warning">{blocked}</Alert>}
+              {rpmNotice && <Alert severity="warning">{rpmNotice}</Alert>}
               <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected || !!blocked} onClick={() => arm(!armed)}>
                 {armed ? 'Disarm' : 'Arm'}
               </Button>
