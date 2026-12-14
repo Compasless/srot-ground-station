@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { escTemperature, rpmLabel } from '../store/escReadings'
 import {
   Alert,
   Box,
@@ -86,7 +87,7 @@ function SensorsTab(): JSX.Element {
 }
 
 // Live RPM for one motor. Kept in its own component reading a THROTTLED snapshot: the
-// ESC_STATUS handler rebuilds the rpm array on every message, so subscribing to it from
+// store rebuilds the rpm array on every burst, so subscribing to it from
 // MotorsTab would re-render the whole tab (and its buttons/slider) at telemetry rate.
 function MotorRpm({ index }: { index: number }): JSX.Element {
   const t = useThrottledTelemetry(10)
@@ -96,9 +97,12 @@ function MotorRpm({ index }: { index: number }): JSX.Element {
       variant="body2"
       sx={{ fontVariantNumeric: 'tabular-nums', color: !Number.isFinite(v) || v === 0 ? 'text.disabled' : v < 0 ? 'warning.main' : 'success.main' }}
     >
-      {Number.isFinite(v) ? v : '—'}
+      {rpmLabel(v, t.magnitudeOnly, index)}
       <Typography component="span" variant="caption" sx={{ ml: 0.25, color: 'text.secondary' }}>
         rpm
+      </Typography>
+      <Typography component="span" variant="caption" display="block" color="text.secondary">
+        {escTemperature(t.named, index)}
       </Typography>
     </Typography>
   )
@@ -191,6 +195,7 @@ function MotorsTab(): JSX.Element {
             color={armed ? 'text.secondary' : 'warning.main'}
             sx={{ mt: 1, display: 'block' }}
           >
+            |RPM| shows speed when direction is unknown.{' '}
             {armed
               ? 'Releasing a button stops that motor but stays armed — test as many as you like, then Disarm.'
               : 'Arm the vehicle to test motors.'}

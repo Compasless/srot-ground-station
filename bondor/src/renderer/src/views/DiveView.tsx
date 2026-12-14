@@ -1,3 +1,4 @@
+import { escTemperature, rpmLabel } from '../store/escReadings'
 import {
   Alert,
   Box,
@@ -281,7 +282,7 @@ export default function DiveView(): JSX.Element {
         <Card>
           <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
             <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-              Thruster RPM
+              Thruster RPM · ESC temperature
             </Typography>
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(80px, 1fr))', gap: 1 }}>
               {thrusterRoles(t.named.FRAME_ACT).map((role, i) => (
@@ -298,11 +299,19 @@ export default function DiveView(): JSX.Element {
                       color: !Number.isFinite(t.rpm[i]) || t.rpm[i] === 0 ? 'text.disabled' : t.rpm[i] < 0 ? 'warning.main' : 'text.primary'
                     }}
                   >
-                    {Number.isFinite(t.rpm[i]) ? t.rpm[i] : '—'}
+                    {rpmLabel(t.rpm[i], t.magnitudeOnly, i)}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    {escTemperature(t.named, i)}
                   </Typography>
                 </Box>
               ))}
             </Box>
+            {t.magnitudeOnly !== 0 && (
+              <Typography variant="caption" color="text.secondary">
+                |RPM| shows speed when direction is unknown.
+              </Typography>
+            )}
           </CardContent>
         </Card>
 
