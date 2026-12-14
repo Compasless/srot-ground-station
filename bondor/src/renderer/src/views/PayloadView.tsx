@@ -151,13 +151,12 @@ export default function PayloadView(): JSX.Element {
   return (
     <Box>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2, maxWidth: 720 }}>
-        Configure each PCA9685 aux channel and test it live. <b>Role</b> is the authority — it
-        decides what the board will actually drive: <b>Servo</b> channels get a µs slider,{' '}
-        <b>Switch</b> channels (MOSFET/relay) have on/off requests, and only a Switch channel can
-        be fired by the companion. <b>Function</b> is the identity — what duburi_ws calls the
-        channel when it reads the payload map off the board at bring-up. The two are independent:
-        setting a Function does <b>not</b> make a channel fireable. All of these are saved params —
-        press <b>Save</b> on the Parameters tab or they are lost on reboot.
+        <b>Role</b> controls the PCA9685 output. Servo uses a pulse-width slider and Switch
+        uses on/off requests. Only a Switch channel can accept a companion trigger.
+        <b> Function</b> names the channel for the companion. Changing it does not change
+        the role. The board saves these settings automatically when permitted. Read-back
+        confirms the live value. Check Dive messages for queued or failed writes before
+        powering off.
       </Typography>
       {!loaded ? (
         <Typography variant="body2" color="text.secondary">
