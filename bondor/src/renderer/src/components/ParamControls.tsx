@@ -21,7 +21,7 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
   const setParam = useTelemetry((s) => s.setParam)
   const result = useTelemetry((s) => s.edits[name])
   const armed = useTelemetry((s) => s.armed)
-  const disabled = result?.state === 'pending' || (armed && /^MOT_[1-8]_DIRECTION$/.test(name))
+  const disabled = result?.state === 'pending' || (armed && (name === 'ATUNE_AXES' || /^MOT_[1-8]_DIRECTION$/.test(name)))
   const meta = getParamMeta(name)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
@@ -56,7 +56,7 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
       </Box>
       {result && <Typography variant="caption" color={result.state === 'failed' ? 'error' : 'text.secondary'}>{result.detail}</Typography>}
       {meta.options ? (
-        <TextField select disabled={disabled} size="small" value={value ?? ''} onChange={(e) => commit(Number(e.target.value))} sx={{ width: 190 }}>
+        <TextField select disabled={disabled} size="small" value={value ?? ''} onChange={(e) => commit(Number(e.target.value))} sx={{ width: name === 'ATUNE_AXES' ? 265 : 190 }}>
           {meta.options.map((o) => (
             <MenuItem key={o.value} value={o.value}>
               {o.label}
