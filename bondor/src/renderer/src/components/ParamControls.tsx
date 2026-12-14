@@ -25,6 +25,7 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
   const meta = getParamMeta(name)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
+  const [initial, setInitial] = useState<number | undefined>(undefined)
 
   const shown = editing ? draft : value?.toFixed?.(meta.decimals ?? 3) ?? String(value ?? '')
   // Arrow-key / spinner increment. meta.step was declared for a dozen parameters but nothing
@@ -35,7 +36,9 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
   const commit = (v: number, raw?: string): void => {
     // Number('') is 0, not NaN, so a blanked field would silently write 0 — on a divider
     // ratio or a failsafe threshold that is not a harmless default.
-    if (raw !== undefined && raw.trim() === '') {
+    // Focus is inspection, even if a newer board value arrives before blur.
+    if (raw !== undefined && (raw.trim() === '' || Math.fround(v) === initial ||
+        (value !== undefined && Math.fround(v) === Math.fround(value)))) {
       setEditing(false)
       return
     }
@@ -69,6 +72,7 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
           disabled={disabled} type="number"
           value={shown}
           onFocus={() => {
+            setInitial(value === undefined ? undefined : Math.fround(value))
             setEditing(true)
             setDraft(String(value ?? ''))
           }}
