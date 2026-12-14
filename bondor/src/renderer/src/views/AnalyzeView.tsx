@@ -112,43 +112,7 @@ export default function AnalyzeView(): JSX.Element {
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 860 }}>
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
-        <Card>
-          <CardContent>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-              IMU attitude (°)
-            </Typography>
-            <LiveChart symmetric series={imuSeries} sample={currentSignals} windowSec={15} height={160} />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-              Motor RPM
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              Speeds without direction plot as magnitudes. Check the RPM direction flags in the recording.
-            </Typography>
-            <LiveChart series={rpmSeries} sample={currentSignals} windowSec={15} height={160} />
-          </CardContent>
-        </Card>
-      </Box>
-
-      <Card>
-        <CardContent>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-            Custom signals ({selected.length}/6)
-          </Typography>
-          <SignalPicker selected={selected} change={setSelected} />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent>
-          <LiveChart series={series} sample={currentSignals} windowSec={15} height={240} />
-        </CardContent>
-      </Card>
-
+      {/* Keep recorder controls above the changing list of telemetry names. */}
       <Card>
         <CardContent>
           <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
@@ -187,6 +151,43 @@ export default function AnalyzeView(): JSX.Element {
           <Typography variant="caption" color="text.secondary">
             Record leaves the board settings unchanged.
           </Typography>
+        </CardContent>
+      </Card>
+
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
+        <Card>
+          <CardContent>
+            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+              IMU attitude (°)
+            </Typography>
+            <LiveChart symmetric series={imuSeries} sample={currentSignals} windowSec={15} height={160} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+              Motor RPM
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Speeds without direction plot as magnitudes. Check the RPM direction flags in the recording.
+            </Typography>
+            <LiveChart series={rpmSeries} sample={currentSignals} windowSec={15} height={160} />
+          </CardContent>
+        </Card>
+      </Box>
+
+      <Card>
+        <CardContent>
+          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            Custom signals ({selected.length}/6)
+          </Typography>
+          <SignalPicker selected={selected} change={setSelected} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <LiveChart series={series} sample={currentSignals} windowSec={15} height={240} />
         </CardContent>
       </Card>
     </Stack>

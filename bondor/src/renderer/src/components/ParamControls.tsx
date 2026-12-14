@@ -49,10 +49,11 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
   return (
     <Stack direction="row" alignItems="center" spacing={2} sx={{ py: 0.75 }}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="body2" noWrap>
+        <Typography variant="body2" noWrap title={meta.label}>
           {meta.label}
         </Typography>
-        <Typography variant="caption" color="text.secondary" noWrap>
+        <Typography component="div" variant="caption" color="text.secondary" noWrap
+          title={meta.help ? `${name} · ${meta.help}` : name}>
           {name}
           {meta.help ? ` · ${meta.help}` : ''}
         </Typography>

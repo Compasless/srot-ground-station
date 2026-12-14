@@ -12,7 +12,8 @@ export default function AttitudeIndicator({ roll, pitch, size = 220 }: Props): J
   const pitchDeg = (pitch * 180) / Math.PI
   // pixels per degree of pitch on the moving horizon
   const ppd = size / 60
-  const horizonY = pitchDeg * ppd
+  // SVG y starts at the top. A positive (bow-up) pitch lowers the horizon.
+  const horizonY = size / 2 + pitchDeg * ppd
 
   return (
     <Box

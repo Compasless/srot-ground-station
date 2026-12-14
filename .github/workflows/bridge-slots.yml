@@ -96,3 +96,5 @@ jobs:
         run: npm run typecheck
       - name: Build the desktop application
         run: npm run build
+      - name: Exercise the compiled renderer with simulated telemetry in Chrome
+        run: npm run test:renderer

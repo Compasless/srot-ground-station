@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AppBar,
   Box,
@@ -45,6 +45,8 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
   const linkLabel = radio ? radioLabel[radioStatus] : alive ? 'Link OK' : status.connected ? 'No heartbeat' : 'Offline'
   const linkHealthy = radio ? radioStatus === 'receiving' : alive
 
+  const connectButton = useRef<HTMLButtonElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<ConnectOptions['kind']>('tcp')
   const [tcpHost, setTcpHost] = useState(TCP_HOST)
@@ -196,14 +198,24 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
             Disconnect
           </Button>
         ) : (
-          <Button variant="contained" startIcon={<LinkIcon />} onClick={() => setOpen(true)}>
+          <Button ref={connectButton} variant="contained" startIcon={<LinkIcon />}
+            onClick={(event) => {
+              // MUI hides the app root before moving focus into the dialog.
+              event.currentTarget.blur()
+              setOpen(true)
+            }}>
             Connect
           </Button>
         )}
       </Toolbar>
       {feedback && <Typography role="status" variant="body2" sx={{ px: 3, pb: 0.75 }}>{feedback}</Typography>}
 
-      <Dialog open={open} onClose={() => setOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog ref={dialog} open={open} onClose={() => setOpen(false)} maxWidth="xs" fullWidth
+        onTransitionExited={() => {
+          const active = document.activeElement
+          if (active instanceof HTMLElement && dialog.current?.contains(active)) active.blur()
+        }}
+        TransitionProps={{ onExited: () => connectButton.current?.focus() }}>
         <DialogTitle>Connect to SROT</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
