@@ -146,7 +146,7 @@ function MotorsTab(): JSX.Element {
       {!frameReady && <Alert severity="warning">Waiting for the active thruster frame from SROT.</Alert>}
       {activeFrame !== undefined && requestedFrame !== undefined && activeFrame !== requestedFrame &&
         <Alert severity="warning">Frame selection is pending reboot. Motor tests use active frame {activeFrame}.</Alert>}
-      {activeFrame === 4 && <Alert severity="info">Torpedo 7 active. M8 is disabled. Verify each thrust direction before water testing.</Alert>}
+      {activeFrame === 4 && <Alert severity="info">Mongla active. M8 is disabled. Verify each thrust direction before water testing.</Alert>}
       <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
         <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>
           {armed ? 'Disarm' : 'Arm'}

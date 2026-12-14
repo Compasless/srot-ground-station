@@ -1,4 +1,4 @@
-const TORPEDO7 = [
+const MONGLA = [
   'Bow depth · CCW', 'Bow sway · CW', 'Stern sway · CCW', 'Stern depth · CW',
   'Stern axial · CCW', 'Starboard roll · CCW', 'Port roll · CW'
 ]
@@ -9,7 +9,7 @@ export function knownThrusterFrame(frame: number | undefined): boolean {
 }
 
 export function thrusterRoles(activeFrame: number | undefined): string[] {
-  if (activeFrame === 4) return TORPEDO7
+  if (activeFrame === 4) return MONGLA
   const count = activeFrame === 1 ? 5 : activeFrame === 3 ? 7 : 8
   return Array.from({ length: count }, () => '')
 }
