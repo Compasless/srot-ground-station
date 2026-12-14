@@ -13,7 +13,7 @@ import {
   Tabs,
   Typography
 } from '@mui/material'
-import { isLoRa, loRaFresh, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { isLoRa, loRaFresh, temperatureHint, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
 import { motorTestHold, type MotorProgress } from '../utils/motorTestHold'
 import { knownThrusterFrame, thrusterRoles } from '../metadata/thrusterFrames'
 import { ParamGroups } from '../components/ParamControls'
@@ -102,7 +102,7 @@ function MotorRpm({ index }: { index: number }): JSX.Element {
       <Typography component="span" variant="caption" sx={{ ml: 0.25, color: 'text.secondary' }}>
         rpm
       </Typography>
-      <Typography component="span" variant="caption" display="block" color="text.secondary">
+      <Typography component="span" variant="caption" display="block" color="text.secondary" title={temperatureHint(index)}>
         {escTemperature(t.named, index)}
       </Typography>
     </Typography>

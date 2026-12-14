@@ -221,7 +221,10 @@ export interface MavMessage {
   id: number
   name: string
   fields: Record<string, number | string | number[]>
-  ts: number // epoch ms when received
+  ts: number // main process receive time, epoch ms
+  wireSeq?: number // MAVLink packet sequence (wraps every 256 frames)
+  mainTraceSeq?: number // distinct decoded CTRL_TRACE ticks in this connection
+  mainTraceDeltaUs?: number // board time since previous distinct tick before IPC
   sourceSystem: number
   sourceComponent: number
   session: number // main-process connection generation, not a hardware identity

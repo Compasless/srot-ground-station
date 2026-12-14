@@ -65,6 +65,9 @@ export class MavlinkConnection {
   // A retired transport may still emit close/error/data after its successor opens.
   // Bind every asynchronous callback to the connection that created it.
   private session = 0
+  private traceSequence = 0
+  private traceStamp?: number
+  private traceDelta?: number
 
   // A Writable that forwards serialised MAVLink frames to the active link.
   private txStream = new Writable({
@@ -92,6 +95,8 @@ export class MavlinkConnection {
     this.disconnect()
     const session = this.session
 
+    this.traceSequence = 0
+    this.traceStamp = this.traceDelta = undefined
     // Fresh inbound pipeline per connection.
     this.splitter = new MavLinkPacketSplitter({}, { magicNumbers: MAGIC_NUMBERS })
     this.parser = new MavLinkPacketParser()
@@ -165,8 +170,19 @@ export class MavlinkConnection {
       if (Number(fields.targetSystem) && Number(fields.targetSystem) !== GCS_SYSTEM_ID) return
       if (Number(fields.targetComponent) && Number(fields.targetComponent) !== GCS_COMPONENT_ID) return
     }
+    // Count before IPC so a recorder gap can be compared with what the
+    // decoder actually observed, independently of renderer scheduling.
+    const trace = clazz.MSG_NAME === 'DEBUG_FLOAT_ARRAY' && fields.arrayId === 21315 &&
+      fields.name === 'CTRL_TRACE' && Number.isSafeInteger(fields.timeUsec) && Number(fields.timeUsec) > 0
+    if (trace && fields.timeUsec !== this.traceStamp) {
+      const stamp = Number(fields.timeUsec)
+      this.traceDelta = this.traceStamp === undefined ? undefined : stamp - this.traceStamp
+      this.traceStamp = stamp
+      this.traceSequence++
+    }
     this.onMessage({
-      id: clazz.MSG_ID, name: clazz.MSG_NAME, fields, ts: Date.now(),
+      id: clazz.MSG_ID, name: clazz.MSG_NAME, fields, ts: Date.now(), wireSeq: packet.header.seq,
+      ...(trace ? { mainTraceSeq: this.traceSequence, mainTraceDeltaUs: this.traceDelta } : {}),
       sourceSystem: packet.header.sysid, sourceComponent: packet.header.compid,
       session: this.session
     })

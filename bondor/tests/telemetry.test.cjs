@@ -122,7 +122,7 @@ test('ESC temperatures use only fresh ESC_TEMP1..8, including a measured zero', 
     store.getState().ingest(message(name, { temperature: [0, 0, 0, 0] }))
   }
   for (let i = 0; i < 8; i++) assert.equal(temp(i), i + ' °C')
-  t.mock.timers.tick(2000)
+  t.mock.timers.tick(6000)
   store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'ESC_TEMP2', value: 29 }))
   t.mock.timers.tick(1000)
   assert.equal(temp(0), '— °C')
@@ -779,4 +779,203 @@ test('Tuning groups every rate filter, acceleration and feedback limit by name a
     assert.equal(acc.group,'Rate filters and limits')
     assert.deepEqual([acc.min,acc.max],[10,720])
   }
+})
+
+test('arrival clocks preserve every transition and distinct identical status during a stalled renderer', t => {
+  const { store } = fixture(t)
+  const api = store.getState()
+  const heartbeat = (ts, armed, mode = 0) => api.ingest({ ...message('HEARTBEAT',
+    { baseMode: armed ? 128 : 0, customMode: mode }), ts })
+  heartbeat(9990, false)
+  api.startRecording()
+  // Dispatch the entire backlog at once, without a single timer callback.
+  t.mock.timers.setTime(118000)
+  heartbeat(11000, true)
+  heartbeat(11020, true)
+  heartbeat(11055, true, 2)
+  for (const [ts, seq] of [[12101, 51], [12102, 51], [13102, 62], [14103, 75]]) {
+    api.ingest({ ...message('STATUSTEXT', { text: 'Motor test ended', severity: 6 }), ts, wireSeq: seq })
+  }
+  api.ingest({ ...message('STATUSTEXT', { text: 'timed', timeBootMs: 444 }), ts: 15000 })
+  heartbeat(90300, false, 2)
+  api.stopRecording()
+  const csv = api.recordingEventsCsv()
+  assert.ok(csv)
+  const [header, ...rows] = csv.split('\n').map(r => r.split(','))
+  const column = (row, name) => row[header.indexOf(name)]
+  assert.deepEqual(rows.map(r => [Number(r[0]),r[1]]),
+    [[1,'arm'],[1.055,'mode'],[2.101,'status'],[3.102,'status'],[4.103,'status'],[5,'status'],[80.3,'arm']])
+  assert.equal(column(rows[0], 'boardUs'), '')
+  assert.equal(column(rows[5], 'boardUs'), '444000')
+  assert.equal(column(rows[6], 'rxEpochMs'), '90300')
+})
+
+function recordingTrace(us, ts, seq, delta) {
+  const data = Array(28).fill(0)
+  data[12]=127; data[13]=2
+  return { ...message('DEBUG_FLOAT_ARRAY',{ arrayId:21315,name:'CTRL_TRACE',timeUsec:us,data }),
+    ts, mainTraceSeq:seq, mainTraceDeltaUs:delta }
+}
+
+test('trace CSV distinguishes board-time gaps before IPC from missing decoded rows and UI delay', t => {
+  const { store } = fixture(t)
+  const api=store.getState()
+  api.startRecording()
+  t.mock.timers.setTime(12000)
+  for(const args of [[100000,10010,5,50000],[200000,10110,6,100000],
+    [550000,10460,7,350000],[900000,10810,14,50000],[2000,10812,15,-898000]]) {
+    api.ingest(recordingTrace(...args))
+  }
+  api.stopRecording()
+  const [keys,...rows]=api.recordingCsv().split('\n').map(r=>r.split(','))
+  const col=k=>rows.map(r=>r[keys.indexOf(k)])
+  assert.deepEqual(col('t'),['0.01','0.11','0.46','0.81','0.812'])
+  assert.deepEqual(col('traceGapUs'),['','','350000','350000',''])
+  assert.deepEqual(col('traceMissingAfterDecode'),['','0','0','6','0'])
+  assert.deepEqual(col('mainTraceDeltaUs'),['50000','100000','350000','50000','-898000'])
+  assert.equal(col('rendererDelayMs')[0],'1990')
+  api.startRecording()
+  api.ingest(recordingTrace(6000000,12001,99,5998000))
+  api.stopRecording()
+  const fresh=api.recordingCsv().split('\n').map(r=>r.split(','))
+  assert.equal(fresh[1][fresh[0].indexOf('traceGapUs')],'')
+})
+
+test('5000 controller samples are independent of chart and count refresh', t => {
+  const {store}=fixture(t)
+  const api=store.getState()
+  let updates=0
+  api.startRecording()
+  const unsubscribe=store.subscribe(()=>updates++)
+  for(let i=1;i<=5000;i++) {
+    t.mock.timers.tick(50)
+    api.ingest(recordingTrace(i*50000,Date.now(),i,50000))
+  }
+  unsubscribe()
+  api.stopRecording()
+  assert.ok(updates<=1000, String(updates))
+  const [keys,...rows]=api.recordingCsv().split('\n').map(r=>r.split(','))
+  assert.equal(rows.filter(r=>r[keys.indexOf('boardUs')]).length,5000)
+})
+
+test('motor temperatures expose individual cadence, expiry and unseen channels across trace changes', async t => {
+  const { store, module } = fixture(t)
+  module.wireTelemetry()
+  await Promise.resolve()
+  const ingest=(name,fields)=>store.getState().ingest(message(name,fields))
+  const temp=(n,v)=>ingest('NAMED_VALUE_FLOAT',{ name:'ESC_TEMP'+n, value:v })
+  const detail=key=>module.inspectorReading(key,Date.now())
+  assert.equal(detail('ESC_TEMP1').label,'No data')
+  assert.match(module.temperatureHint(0), /has not arrived/)
+  ingest('PARAM_VALUE',{paramId:'CTRL_TRACE',paramValue:0,paramCount:253,paramIndex:164})
+  for(let i=0;i<4;i++){
+    temp(1,26+i)
+    if(!i) temp(2,0)
+    ingest('NAMED_VALUE_FLOAT',{name:'KILL',value:0})
+    t.mock.timers.tick(1000)
+  }
+  assert.equal(store.getState().named.ESC_TEMP1,29)
+  assert.equal(detail('ESC_TEMP1').intervalMs,1000)
+  assert.match(module.temperatureHint(0), /last interval 1000 ms/)
+  ingest('PARAM_VALUE',{paramId:'CTRL_TRACE',paramValue:1,paramCount:253,paramIndex:164})
+  assert.equal(detail('ESC_TEMP2').stale,false)
+  assert.equal(store.getState().named.ESC_TEMP2,0)
+  ingest('ESC_TELEMETRY_1_TO_4',{temperature:[0,0,0,0]})
+  assert.equal(detail('ESC_TEMP3').label,'No data')
+  t.mock.timers.tick(2250)
+  assert.equal(store.getState().named.KILL,undefined)
+  assert.equal(store.getState().named.ESC_TEMP1,29)
+  temp(1,30)
+  assert.equal(detail('ESC_TEMP1').intervalMs,3250)
+  assert.equal(detail('ESC_TEMP1').stale,false)
+  t.mock.timers.tick(750)
+  assert.equal(detail('ESC_TEMP2').stale,true)
+  assert.equal(detail('ESC_TEMP8').label,'No data')
+})
+
+test('battery instances stay separate in Inspector, Dive and CSV even when packets change order', t => {
+  const {store,module}=fixture(t)
+  const api=store.getState()
+  const battery=(id,mv)=>api.ingest(message('BATTERY_STATUS',{id,voltages:[mv],currentBattery:-1}))
+  api.ingest(message('AUTOPILOT_VERSION',{middlewareSwVersion:20}))
+  api.startRecording()
+  battery(1,14884)
+  battery(0,1391)
+  api.ingest(message('SYS_STATUS',{voltageBattery:14900}))
+  battery(1,14835)
+  battery(0,1438)
+  assert.equal(store.getState().lastKnown.power.voltage,1.438)
+  assert.equal(store.getState().lastKnown.aux.value,14.835)
+  assert.equal(module.inspector.fields['BATTERY_STATUS[0]'].voltages[0],1438)
+  assert.equal(module.inspector.fields['BATTERY_STATUS[1]'].voltages[0],14835)
+  assert.equal(module.inspector.fields.BATTERY_STATUS,undefined)
+  for(const id of [null, '', false, undefined,2]) battery(id,13100)
+  t.mock.timers.tick(50)
+  api.stopRecording()
+  const [keys,row]=api.recordingCsv().split('\n').map(r=>r.split(','))
+  assert.equal(row[keys.indexOf('battV')],'1.438')
+  assert.equal(row[keys.indexOf('battV2')],'14.835')
+})
+
+test('Inspector marks a silent type stale while other messages remain active and restarts its rate', t => {
+  const {store,module}=fixture(t)
+  const ingest=name=>store.getState().ingest(message(name,{}))
+  const read=()=>module.inspectorReading('ATTITUDE',Date.now())
+  ingest('ATTITUDE')
+  t.mock.timers.tick(100)
+  ingest('ATTITUDE')
+  assert.equal(read().label,'10.0 Hz')
+  t.mock.timers.tick(3000)
+  ingest('VFR_HUD')
+  assert.equal(read().label,'Stale')
+  assert.equal(read().ageMs,3000)
+  assert.equal(module.inspectorReading('VFR_HUD',Date.now()).stale,false)
+  ingest('ATTITUDE')
+  assert.equal(read().label,'Waiting')
+  t.mock.timers.tick(200)
+  ingest('ATTITUDE')
+  assert.equal(read().label,'5.0 Hz')
+  store.getState().setStatus({connected:false, session:2})
+  assert.equal(read().label,'No data')
+})
+
+test('a quiet-link ESC rotation survives repeated 3.1 s gaps and expires each field after 7 s', async t => {
+  const { store, module } = fixture(t)
+  module.wireTelemetry()
+  await Promise.resolve()
+  const { escTemperature } = fresh('renderer/src/store/escReadings.ts')
+  const named = (name, value) => store.getState().ingest(message('NAMED_VALUE_FLOAT', {name, value}))
+  const status = () => store.getState().named
+  const batch = base => {
+    for (let n = 1; n <= 7; n++) named('ESC_TEMP' + n, base + n)
+  }
+  const labels = () => Array.from({length: 7}, (_, i) => escTemperature(status(), i))
+  const expectBatch = base => {
+    for (let i = 0; i < 7; i++) assert.equal(labels()[i], (base + i + 1) + ' \u00b0C')
+  }
+  for (const k of ['KILL', 'KILL_FAULT', 'RPM_VALID', 'ESC_WARN', 'ESC_PRES']) named(k, 1)
+  const rotation = ['ESC_ERPM1','ESC_EDT8','ESC_CRC3','ESC_NONE4','ESC_STAT5','ESC_V6']
+  for (const k of rotation) named(k, 0)
+  batch(20)
+  t.mock.timers.tick(3100)
+  expectBatch(20)
+  for (const k of ['KILL', 'KILL_FAULT', 'RPM_VALID', 'ESC_WARN', 'ESC_PRES']) assert.equal(status()[k], undefined)
+  batch(21)
+  t.mock.timers.tick(3100)
+  expectBatch(21)
+  assert.equal(module.inspectorReading('ESC_TEMP1').intervalMs,3100)
+  assert.equal(module.inspectorReading('ESC_TEMP1').stale,false)
+  batch(22)
+  for (const k of rotation) assert.equal(status()[k], 0)
+  t.mock.timers.tick(800)
+  for (const k of rotation) assert.equal(status()[k], undefined)
+  t.mock.timers.tick(6000)
+  expectBatch(22)
+  named('ESC_TEMP2', 0)
+  named('ESC_EDT1', 16)
+  t.mock.timers.tick(250)
+  assert.equal(module.inspectorReading('ESC_TEMP1').stale,true)
+  assert.equal(status().ESC_TEMP1, undefined)
+  assert.equal(status().ESC_TEMP2, 0)
+  assert.equal(status().ESC_TEMP8, undefined)
 })

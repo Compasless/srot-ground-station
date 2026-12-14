@@ -23,8 +23,13 @@ function loadMain() {
     loadURL() {} loadFile() {} show() {}
     close() { this.destroyed = true; this.emit('closed') }
   }
+  const startup = []
   const electron = {
-    app: { whenReady: () => Promise.resolve(), on: (e, f) => appEvents.on(e, f), quit() {} },
+    app: {
+      disableHardwareAcceleration() { startup.push('software') },
+      whenReady() { startup.push('ready'); return Promise.resolve() },
+      on: (e, f) => appEvents.on(e, f), quit() {}
+    },
     shell: { openExternal() {} },
     BrowserWindow,
     ipcMain: { handle(channel, fn) {
@@ -43,7 +48,7 @@ function loadMain() {
   delete require.cache[require.resolve(index)]
   try { require(index) } finally { Module._load = load }
   const restore = () => { conn.MavlinkConnection.prototype.disconnect = original }
-  return { handlers, appEvents, windows, calls, restore }
+  return { handlers, appEvents, windows, calls, restore, startup }
 }
 
 const settle = () => new Promise(r => setImmediate(r))
@@ -81,4 +86,18 @@ test('window creation keeps joystick polling active in the background', async t 
   const m = loadMain(); t.after(m.restore)
   await settle()
   assert.equal(m.windows[0].options.webPreferences.backgroundThrottling, false)
+})
+
+test('software rendering is selected before Electron ready', async t => {
+  const previous = process.env.BONDOR_GPU
+  try {
+    process.env.BONDOR_GPU = '0'
+    const m = loadMain()
+    t.after(m.restore)
+    await settle()
+    assert.deepEqual(m.startup, ['software', 'ready'])
+  } finally {
+    if (previous === undefined) delete process.env.BONDOR_GPU
+    else process.env.BONDOR_GPU = previous
+  }
 })
