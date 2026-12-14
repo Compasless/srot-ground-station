@@ -221,8 +221,9 @@ timer throttling is disabled to maintain the 25 Hz polling cadence.
 ### Telemetry freshness
 
 Live named measurements expire after 3 seconds without a new sample, independently
-of heartbeat freshness. Retained last-known depth, water, attitude and battery readings
-keep their timestamps and stale labels. Transport diagnostics remain available for
+of heartbeat freshness. Dive hides stale depth, water and
+propulsion pack readings. It retains attitude and avionics voltage with stale
+labels. A missing Bar30 shows its fault instead of a zero pressure spread. Transport diagnostics remain available for
 link classification while the separate radio-frame age gates control authority.
 The bridge carries temperature validity as bit 7 of LORA_VALID, depth as bit 4 and
 attitude as bit 5, matching the existing radio flags. Update Bondor with this bridge

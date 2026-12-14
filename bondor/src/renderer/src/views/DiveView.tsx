@@ -115,10 +115,13 @@ export default function DiveView(): JSX.Element {
   const isCurrent = (sample: { ts: number } | undefined): boolean =>
     measurementsLive && !!sample && sample.ts >= t.sessionStartedAt && now - sample.ts < 2500
   const attitudeLive = isCurrent(attitude) && (flags === undefined || !!(flags & 32))
-  const depthLive = isCurrent(depth) && (flags === undefined || !!(flags & 16))
-  const waterLive = isCurrent(water) && (flags === undefined || !!(flags & 128))
-  const baroSpread = measurementsLive ? t.named.BARO_P2P : undefined
   const baroFault = measurementsLive ? barometerFault(t.named.BARO_HEALT, t.named.BARO_INIT) : undefined
+  // A jitter warning still has a measured spread. An absent or failed sensor
+  // sends a zero placeholder and may leave a previously valid sample cached.
+  const pressureLive = measurementsLive && (!baroFault || t.named.BARO_HEALT === 1)
+  const baroSpread = pressureLive && t.named.BARO_HEALT !== undefined ? t.named.BARO_P2P : undefined
+  const depthLive = pressureLive && isCurrent(depth) && Number.isFinite(t.depth) && (flags === undefined || !!(flags & 16))
+  const waterLive = pressureLive && isCurrent(water) && Number.isFinite(t.named.WTEMP) && (flags === undefined || !!(flags & 128))
   const heldLabel = (sample: { ts: number } | undefined, live: boolean): string | undefined =>
     sample && !live ? 'Last known' : undefined
 
@@ -157,12 +160,11 @@ export default function DiveView(): JSX.Element {
                 </Typography>
               </Stack>
               <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ flex: 1 }}>
-                <Tile reserveCaption label="Depth" value={depth ? depth.value.toFixed(2) : '—'} unit="m" sub={heldLabel(depth, depthLive)} />
+                <Tile reserveCaption label="Depth" value={depthLive && depth ? depth.value.toFixed(2) : '—'} unit="m" />
                 <Tile reserveCaption label="PM1 (avionics)" value={power ? power.voltage.toFixed(1) : '—'} unit="V"
                   sub={heldLabel(power, isCurrent(power)) ?? (power && power.current >= 0 ? `${power.current.toFixed(1)} A` : undefined)} />
-                <Tile reserveCaption label="PM2 (propulsion)" value={aux ? aux.value.toFixed(1) : '—'} unit="V"
-                  sub={heldLabel(aux, isCurrent(aux))} />
-                <Tile reserveCaption label="Water" value={water ? water.value.toFixed(1) : '—'} unit="°C" sub={heldLabel(water, waterLive)} />
+                <Tile reserveCaption label="PM2 (propulsion)" value={isCurrent(aux) && Number.isFinite(t.battVolt2) ? t.battVolt2.toFixed(1) : '—'} unit="V" />
+                <Tile reserveCaption label="Water" value={waterLive && water ? water.value.toFixed(1) : '—'} unit="°C" />
                 <Tile
                   reserveCaption
                   label="Pressure spread"
@@ -299,10 +301,10 @@ export default function DiveView(): JSX.Element {
                       color: !Number.isFinite(t.rpm[i]) || t.rpm[i] === 0 ? 'text.disabled' : t.rpm[i] < 0 ? 'warning.main' : 'text.primary'
                     }}
                   >
-                    {rpmLabel(t.rpm[i], t.magnitudeOnly, i)}
+                    {rpmLabel(measurementsLive ? t.rpm[i] : NaN, t.magnitudeOnly, i)}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" display="block" title={temperatureHint(i)}>
-                    {escTemperature(t.named, i)}
+                    {escTemperature(t.named, i, measurementsLive)}
                   </Typography>
                 </Box>
               ))}

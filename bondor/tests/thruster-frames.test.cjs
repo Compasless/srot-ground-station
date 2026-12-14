@@ -22,7 +22,7 @@ test('active frame selects the owner order and removes inactive outputs', () => 
 })
 
 test('Motors tab follows the active frame during a pending parameter change', () => {
-  const state = { armed: true, status: { connected: true }, named: { FRAME_ACT: 4 },
+  const state = { armed: true, lastHeartbeatTs: 900, status: { connected: true }, named: { FRAME_ACT: 4 },
     paramValues: { FRAME_CLASS: 0 }, fwBehaviourRev: 20 }
   const source = fs.readFileSync(root + '/renderer/src/views/SetupView.tsx', 'utf8') + '\nexport { MotorsTab }\n'
   const code = ts.transpileModule(source, { compilerOptions: {
@@ -36,7 +36,7 @@ test('Motors tab follows the active frame during a pending parameter change', ()
     if (name === '../store/escReadings') return fresh('renderer/src/store/escReadings.ts')
     if (name === '../store/telemetry') return {
       temperatureHint: require(root + '/renderer/src/store/telemetry.ts').temperatureHint,
-      useLinkClock: () => 1000, useTelemetry: select => select(state), useThrottledTelemetry: () => ({ rpm: [0, -150], named: { ESC_TEMP1: 31 }, magnitudeOnly: 0 })
+      isLoRa: () => false, useLinkClock: () => 1000, useTelemetry: select => select(state), useThrottledTelemetry: () => ({ rpm: [0, -150], named: { ESC_TEMP1: 31 }, magnitudeOnly: 0 })
     }
     if (name === '../utils/motorTestHold') return fresh('renderer/src/utils/motorTestHold.ts')
     if (name === '../metadata/thrusterFrames') return fresh('renderer/src/metadata/thrusterFrames.ts')
@@ -52,6 +52,8 @@ test('Motors tab follows the active frame during a pending parameter change', ()
   assert.match(render(), /-150/)
   assert.match(render(), /M7<\/span>|>M7</)
   assert.doesNotMatch(render(), />M8</)
+  state.lastHeartbeatTs = 0
+  assert.doesNotMatch(render(), /31 \u00b0C|-150/)
   state.named = {}
   assert.match(render(), /Waiting for the active thruster frame/)
   assert.match(render(), /<button disabled=""/)

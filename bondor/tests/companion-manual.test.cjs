@@ -71,6 +71,25 @@ test('Dive shows a board pressure fault and suppresses stale telemetry', () => {
   assert.doesNotMatch(render(), /Initialization failed/)
 })
 
+test('missing hardware hides stale tiles and placeholder pressure while keeping fault text', () => {
+  const state = {
+    status: { connected: true }, paramValues: {}, lastHeartbeatTs: 10000, sessionStartedAt: 1,
+    named: { BARO_HEALT: 3, BARO_INIT: 2, BARO_P2P: 0, FRAME_ACT: 4, RPM_VALID: 0, ESC_TEMP1: 37 },
+    lastKnown: { depth: { ts: 9999, value: 4.25 }, aux: { ts: 4000, value: 16.7 },
+      water: { ts: 9999, value: 26.8 } },
+    rpm: [], mode: 19, fwBehaviourRev: 20, depth: 4.25, battVolt2: NaN
+  }
+  const render = diveView(state)
+  assert.match(render(), /Reset I/)
+  assert.doesNotMatch(render(), />0\.0<|4\.25|16\.7|26\.8|37 \u00b0C/)
+  Object.assign(state.named, { BARO_HEALT: 0, WTEMP: 26.8, RPM_VALID: 127 })
+  state.lastKnown.aux.ts = 9999
+  state.battVolt2 = 16.7
+  for (const value of ['4.25','16.7','26.8','37 \u00b0C']) assert.ok(render().includes(value))
+  state.lastHeartbeatTs = 1
+  assert.doesNotMatch(render(), /4\.25|16\.7|26\.8|37 \u00b0C/)
+})
+
 test('Dive displays valid idle, signed and magnitude-only RPM with named temperatures', () => {
   const state = {
     status: { connected: true }, paramValues: {}, lastHeartbeatTs: 10000, sessionStartedAt: 1,
