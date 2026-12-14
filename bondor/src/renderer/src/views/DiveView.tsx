@@ -14,7 +14,7 @@ import {
   TextField,
   Typography
 } from '@mui/material'
-import { isLoRa, loRaFresh, temperatureHint, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { armBlockReason, isLoRa, loRaFresh, temperatureHint, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
 import { useGamepad } from '../joystick/useGamepad'
 import AttitudeIndicator from '../components/AttitudeIndicator'
 import HeadingIndicator from '../components/HeadingIndicator'
@@ -125,6 +125,7 @@ export default function DiveView(): JSX.Element {
   const heldLabel = (sample: { ts: number } | undefined, live: boolean): string | undefined =>
     sample && !live ? 'Last known' : undefined
 
+  const blocked = !t.armed && armBlockReason(t, now)
   const fsSys = t.paramValues.FS_GCS_SYSID
   const fsComp = t.paramValues.FS_GCS_COMPID
   const fsEnabled = (t.paramValues.FS_GCS_ENABLE ?? 0) > 0
@@ -239,8 +240,9 @@ export default function DiveView(): JSX.Element {
                 </Box>
               </Alert>
             )}
+            {blocked && <Alert severity="warning" sx={{ mb: 1 }}>{blocked}</Alert>}
             <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
-              <Button variant="contained" color={t.armed ? 'error' : 'success'} disabled={!connected || (!measurementsLive && !t.armed)} onClick={() => arm(!t.armed)}>
+              <Button variant="contained" color={t.armed ? 'error' : 'success'} disabled={!connected || !!blocked} onClick={() => arm(!t.armed)}>
                 {t.armed ? 'Disarm' : 'Arm'}
               </Button>
               {QUICK_MODES.map((m) => (

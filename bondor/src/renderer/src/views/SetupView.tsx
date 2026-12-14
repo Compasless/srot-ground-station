@@ -14,7 +14,7 @@ import {
   Tabs,
   Typography
 } from '@mui/material'
-import { isLoRa, loRaFresh, temperatureHint, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { armBlockReason, isLoRa, loRaFresh, temperatureHint, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
 import { motorTestHold, type MotorProgress } from '../utils/motorTestHold'
 import { knownThrusterFrame, thrusterRoles } from '../metadata/thrusterFrames'
 import { ParamGroups } from '../components/ParamControls'
@@ -171,16 +171,18 @@ function MotorsTab(): JSX.Element {
   const now = useLinkClock()
   const ready = useTelemetry((s) => motorReady(s, now))
   const live = useTelemetry(s => s.lastHeartbeatTs > 0 && now - s.lastHeartbeatTs < 3000 && (!isLoRa(s) || loRaFresh(s, now)))
+  const blocked = useTelemetry(s => !s.armed && armBlockReason(s, now))
   const canStart = ready && !progress && throttle !== 0
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 720 }}>
+      {blocked && <Alert severity="warning">{blocked}</Alert>}
       {!frameReady && <Alert severity="warning">Waiting for the active thruster frame from SROT.</Alert>}
       {activeFrame !== undefined && requestedFrame !== undefined && activeFrame !== requestedFrame &&
         <Alert severity="warning">Frame selection is pending reboot. Motor tests use active frame {activeFrame}.</Alert>}
       {activeFrame === 4 && <Alert severity="info">Mongla active. M8 is disabled. Verify each thrust direction before water testing.</Alert>}
       <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
-        <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected || (!live && !armed)} onClick={() => { test.stop(); arm(!armed) }}>
+        <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected || !!blocked} onClick={() => { test.stop(); arm(!armed) }}>
           {armed ? 'Disarm' : 'Arm'}
         </Button>
         <Button variant="outlined" disabled={!ready || !!progress} onClick={() => setMode(FlightMode.MOTOR_DETECT)}>
