@@ -20,6 +20,7 @@ function diveView(state) {
     if (name === '@mui/material') return new Proxy({}, { get: () => element })
     if (name === '../store/escReadings') return fresh('renderer/src/store/escReadings.ts')
     if (name === '../store/telemetry') return {
+      temperatureHint: require(root + '/renderer/src/store/telemetry.ts').temperatureHint,
       useTelemetry: select => select(state), useThrottledTelemetry: () => state,
       useLinkClock: () => 10000, isLoRa: () => false
     }

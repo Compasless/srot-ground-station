@@ -1,6 +1,7 @@
 // Lightweight rolling multi-series line chart (SVG, no deps). Samples a getter
 // on an interval and auto-scales. Used by Tuning (attitude response) and Analyze.
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
+import { chartPoints, redrawDue } from './chartData'
 import { Box, Stack, Typography, useTheme } from '@mui/material'
 
 export interface Series {
@@ -18,7 +19,7 @@ interface Props {
   symmetric?: boolean // scale around 0
 }
 
-export default function LiveChart({
+function LiveChart({
   series,
   sample,
   windowSec = 10,
@@ -28,21 +29,32 @@ export default function LiveChart({
 }: Props): JSX.Element {
   const cap = Math.max(2, Math.round(windowSec * hz))
   const buf = useRef<Record<string, number>[]>([])
+  const svg = useRef<SVGSVGElement>(null)
+  const width = useRef(600)
   const [, tick] = useState(0)
   const theme = useTheme()
 
   useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      width.current = Math.max(1, Math.floor(entry.contentRect.width))
+    })
+    if (svg.current) observer.observe(svg.current)
+    let last = performance.now()
     const t = setInterval(() => {
       buf.current.push(sample())
       if (buf.current.length > cap) buf.current.shift()
-      tick((n) => (n + 1) % 100000)
+      const now = performance.now()
+      if (!document.hidden && redrawDue(now, last)) {
+        last = now
+        tick((n) => n + 1)
+      }
     }, 1000 / hz)
-    return () => clearInterval(t)
+    return () => { clearInterval(t); observer.disconnect() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cap, hz])
 
   const data = buf.current
-  const W = 600
+  const W = width.current
   const H = height
   let min = Infinity
   let max = -Infinity
@@ -73,16 +85,11 @@ export default function LiveChart({
   return (
     <Box>
       <Box sx={{ width: '100%', border: (t) => `1px solid ${t.palette.divider}`, borderRadius: 2, overflow: 'hidden' }}>
-        <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <svg ref={svg} width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
           <line x1={0} y1={y(0)} x2={W} y2={y(0)} stroke={theme.palette.divider} strokeWidth={1} />
           {series.map((s) => {
-            let move = true
-            const path = data.map((row, i) => {
-              if (!Number.isFinite(row[s.key])) { move = true; return '' }
-              const point = `${move ? 'M' : 'L'}${x(i)},${y(row[s.key])}`
-              move = false
-              return point
-            }).join(' ')
+            const path = chartPoints(data, s.key, W).map(({index, value, move}) =>
+              (move ? 'M' : 'L') + x(index).toFixed(1) + ',' + y(value).toFixed(1)).join(' ')
             return <path key={s.key} d={path} fill="none" stroke={s.color} strokeWidth={1.6} />
           })}
         </svg>
@@ -100,3 +107,5 @@ export default function LiveChart({
     </Box>
   )
 }
+
+export default memo(LiveChart)

@@ -16,7 +16,9 @@ import {
   type ManualControlArgs,
   type ParamSetArgs
 } from '../shared/protocol'
+import { configureGraphics } from './graphics'
 
+configureGraphics(app, process.platform, process.env)
 let mainWindow: BrowserWindow | null = null
 
 // MAVLink IO, created ONCE per app: forward every decoded message and status

@@ -13,10 +13,9 @@ import {
   TableRow,
   Typography
 } from '@mui/material'
-import { inspector } from '../store/telemetry'
+import { inspector, inspectorReading } from '../store/telemetry'
 
 export default function InspectorView(): JSX.Element {
-  const msgHz = inspector.hz
   const msgFields = inspector.fields
   const [selected, setSelected] = useState<string>('')
   // Re-render ~3 Hz so ages/rates/fields stay live (registry is non-reactive).
@@ -29,9 +28,11 @@ export default function InspectorView(): JSX.Element {
   const names = useMemo(() => Object.keys(msgFields).sort(), [msgFields, tick])
   const active = selected && msgFields[selected] ? selected : names[0]
   const fields = active ? msgFields[active] : undefined
+  const now = Date.now()
+  const current = active ? inspectorReading(active, now) : undefined
 
   return (
-    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '260px 1fr' }, height: '100%' }}>
+    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '320px 1fr' }, height: '100%' }}>
       <Card sx={{ minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <CardContent sx={{ pb: 0 }}>
           <Typography variant="subtitle2" color="text.secondary">
@@ -47,7 +48,7 @@ export default function InspectorView(): JSX.Element {
                     {n}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {(msgHz[n] ?? 0).toFixed(1)} Hz
+                    {inspectorReading(n, now).label}
                   </Typography>
                 </Stack>
               </ListItemButton>
@@ -58,9 +59,15 @@ export default function InspectorView(): JSX.Element {
 
       <Card sx={{ minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <CardContent>
-          <Stack direction="row" spacing={1.5} alignItems="center">
+          <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
             <Typography variant="h6">{active ?? '—'}</Typography>
-            {active && <Chip size="small" variant="outlined" label={`${(msgHz[active] ?? 0).toFixed(1)} Hz`} />}
+            {current && <Chip size="small" variant="outlined" color={current.stale ? 'warning' : 'default'} label={current.label} />}
+            {current?.ageMs !== undefined && (
+              <Typography variant="caption">
+                Last received {(current.ageMs / 1000).toFixed(1)} s ago
+                {current.intervalMs !== undefined && ' / last interval ' + current.intervalMs + ' ms'}
+              </Typography>
+            )}
           </Stack>
         </CardContent>
         <Box sx={{ overflow: 'auto', flex: 1, px: 2, pb: 2 }}>

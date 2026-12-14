@@ -35,6 +35,7 @@ test('Motors tab follows the active frame during a pending parameter change', ()
       key === 'Button' ? ({ children, disabled }) => React.createElement('button', { disabled }, children) : element })
     if (name === '../store/escReadings') return fresh('renderer/src/store/escReadings.ts')
     if (name === '../store/telemetry') return {
+      temperatureHint: require(root + '/renderer/src/store/telemetry.ts').temperatureHint,
       useLinkClock: () => 1000, useTelemetry: select => select(state), useThrottledTelemetry: () => ({ rpm: [0, -150], named: { ESC_TEMP1: 31 }, magnitudeOnly: 0 })
     }
     if (name === '../utils/motorTestHold') return fresh('renderer/src/utils/motorTestHold.ts')

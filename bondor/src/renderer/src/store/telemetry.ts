@@ -92,6 +92,8 @@ export interface BlackboxEvent {
   t: number
   kind: 'mode' | 'arm' | 'status' | 'command'
   detail: string
+  rxEpochMs: number
+  boardUs?: number
 }
 
 const REC_HZ = 20
@@ -99,14 +101,23 @@ let recRows: Record<string, number>[] = []
 let recEvents: BlackboxEvent[] = []
 let recTimer: ReturnType<typeof setInterval> | null = null
 let recT0 = 0
-let recLastMode = -1
-let recLastArmed: boolean | null = null
-let recStatusSeen = 0
+let lastStatus: MavMessage | undefined
+let lastCountPaint = 0
 let statusSequence = 0
 let ackSequence = 0
 let connectionEpoch = 0
 const namedTimestamps = new Map<string, number>()
 const NAMED_STALE_MS = 3000
+// Hengla sendEscReplyRate rotates per-output diagnostics. With CTRL_TRACE
+// off, ESC_TEMP arrived every 2.0 s (median), up to 3.1 s apart on 6b5b481.
+// ESC_PRES and ESC_WARN travel separately and retain normal freshness.
+const ESC_ROTATION = /^ESC_(?:ERPM|EDT|CRC|NONE|V|TEMP|STAT)[1-8]$/
+const ESC_ROTATION_STALE_MS = 7000
+const ESC_TEMP_NAME = /^ESC_TEMP[1-8]$/
+function namedLifetime(name: string): number {
+  if (name === 'FRAME_ACT') return 15000
+  return ESC_ROTATION.test(name) ? ESC_ROTATION_STALE_MS : NAMED_STALE_MS
+}
 const liveScalarFields = ['roll', 'pitch', 'yaw', 'rollspeed', 'pitchspeed', 'yawspeed',
   'depth', 'battVolt', 'battVolt2', 'battCurr'] as const
 type LiveScalar = typeof liveScalarFields[number]
@@ -119,19 +130,25 @@ function trackScalar(field: LiveScalar, value: number, stamp: number): number {
   return Number.isFinite(value) ? value : NaN
 }
 
-const recElapsed = (): number => (Date.now() - recT0) / 1000
-
-/** Append an event. Safe to call when not recording — it is simply dropped. */
-export function blackboxEvent(kind: BlackboxEvent['kind'], detail: string): void {
-  if (!recTimer) return
-  recEvents.push({ t: recElapsed(), kind, detail })
+// m.ts was stamped before IPC. UI polling or a long render must never
+// determine event time. HEARTBEAT and STATUSTEXT normally lack a board clock.
+export function blackboxEvent(kind: BlackboxEvent['kind'], detail: string, m?: MavMessage): void {
+  const rxEpochMs = m?.ts ?? Date.now()
+  if (!recTimer || rxEpochMs < recT0) return
+  const f = m?.fields
+  const us = f?.timeUsec ?? (typeof f?.timeBootMs === 'number' ? f.timeBootMs * 1000 : undefined)
+  const boardUs = typeof us === 'number' && Number.isSafeInteger(us) && us >= 0 ? us : undefined
+  recEvents.push({ t: (rxEpochMs - recT0) / 1000, kind, detail, rxEpochMs, boardUs })
 }
 
 /** One sample: fixed signals + every NAMED_VALUE_FLOAT + mode/armed. */
 // Log received controller ticks directly. A delayed router packet can
 // contain more than one tick between renderer timer callbacks.
 const TRACE_ID = 21315
-type Trace = { ts: number; us: number; data: number[] }
+type Trace = {
+  ts: number; us: number; data: number[]
+  mainTraceSeq?: number; mainTraceDeltaUs?: number
+}
 let trace: Trace | undefined
 function traceSample(out: Record<string, number>, live?: Trace): void {
   const d = live?.data ?? []
@@ -149,7 +166,14 @@ function traceSample(out: Record<string, number>, live?: Trace): void {
 function recSample(s: TelemetryState, sample?: Trace): Record<string, number> {
   const DEG = 180 / Math.PI
   const out: Record<string, number> = {
-    t: recElapsed(),
+    t: ((sample?.ts ?? Date.now()) - recT0) / 1000,
+    rxEpochMs: sample?.ts ?? NaN,
+    rendererDelayMs: sample ? Date.now() - sample.ts : NaN,
+    mainTraceSeq: sample?.mainTraceSeq ?? NaN,
+    mainTraceDeltaUs: sample?.mainTraceDeltaUs ?? NaN,
+    traceGapUs: sample && trace && sample.us - trace.us > 100000 ? sample.us - trace.us : NaN,
+    traceMissingAfterDecode: sample?.mainTraceSeq !== undefined && trace?.mainTraceSeq !== undefined
+      ? sample.mainTraceSeq - trace.mainTraceSeq - 1 : NaN,
     rpmMagnitudeOnly: s.magnitudeOnly,
     rollRadS: s.rollspeed, pitchRadS: s.pitchspeed, yawRadS: s.yawspeed,
     mode: s.mode,
@@ -159,6 +183,7 @@ function recSample(s: TelemetryState, sample?: Trace): Record<string, number> {
     yaw: s.yaw * DEG,
     depth: s.depth,
     battV: s.battVolt,
+    battV2: s.battVolt2,
     battA: s.battCurr
   }
   traceSample(out, sample)
@@ -170,11 +195,46 @@ function recSample(s: TelemetryState, sample?: Trace): Record<string, number> {
 }
 
 // Non-reactive inspector registry (updated every message, read on a timer).
-export const inspector: {
-  rates: Record<string, number>
-  hz: Record<string, number>
-  fields: Record<string, MavMessage['fields']>
-} = { rates: {}, hz: {}, fields: {} }
+export const inspector = {
+  rates: {} as Record<string, number>,
+  intervals: {} as Record<string, number>,
+  hz: {} as Record<string, number>,
+  fields: {} as Record<string, MavMessage['fields']>
+}
+
+function inspect(key: string, m: MavMessage): void {
+  const previous = inspector.rates[key]
+  if (previous !== undefined) {
+    const dt = m.ts - previous
+    inspector.intervals[key] = dt
+    if (dt < 0 || dt >= namedLifetime(key)) delete inspector.hz[key]
+    else if (dt > 0) {
+      const hz = 1000 / dt
+      inspector.hz[key] = inspector.hz[key] ? inspector.hz[key] * 0.7 + hz * 0.3 : hz
+    }
+  }
+  inspector.rates[key] = m.ts
+  inspector.fields[key] = m.fields
+}
+
+// An outage produces no packet callback. Calculate age on each display refresh.
+export function inspectorReading(key: string, now = Date.now()) {
+  const stamp = inspector.rates[key]
+  const ageMs = stamp === undefined ? undefined : now - stamp
+  const stale = ageMs !== undefined && (ageMs < 0 || ageMs >= namedLifetime(key))
+  const hz = inspector.hz[key]
+  const label = ageMs === undefined ? 'No data' : stale ? 'Stale'
+    : hz === undefined ? 'Waiting' : hz.toFixed(1) + ' Hz'
+  return { label, stale, ageMs, intervalMs: inspector.intervals[key] }
+}
+
+export function temperatureHint(index: number): string {
+  const name = 'ESC_TEMP' + (index + 1)
+  const r = inspectorReading(name)
+  if (r.ageMs === undefined) return name + ' has not arrived this session'
+  return name + ' received ' + (r.ageMs / 1000).toFixed(1) + ' s ago' +
+    (r.intervalMs === undefined ? '' : ', last interval ' + r.intervalMs + ' ms')
+}
 
 interface LastKnownTelemetry {
   attitude?: { roll: number; pitch: number; yaw: number; ts: number }
@@ -468,11 +528,12 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     }
     switch (m.name) {
       case 'HEARTBEAT': {
-        set({
-          lastHeartbeatTs: m.ts,
-          armed: (Number(f.baseMode) & MAV_MODE_FLAG_SAFETY_ARMED) !== 0,
-          mode: Number(f.customMode)
-        })
+        const armed = (Number(f.baseMode) & MAV_MODE_FLAG_SAFETY_ARMED) !== 0
+        const mode = Number(f.customMode)
+        if (state.lastHeartbeatTs && mode !== state.mode)
+          blackboxEvent('mode', 'mode ' + state.mode + ' -> ' + mode, m)
+        if (armed !== state.armed) blackboxEvent('arm', armed ? 'ARMED' : 'DISARMED', m)
+        set({ lastHeartbeatTs: m.ts, armed, mode })
         // Retry unanswered discovery on live heartbeats, including after renderer reload.
         if (get().paramCount === 0 && (autoParamsRequestedAt === null ||
             m.ts < autoParamsRequestedAt || m.ts - autoParamsRequestedAt >= 5000)) {
@@ -493,14 +554,16 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'DEBUG_FLOAT_ARRAY': {
-        if (state.recording && f.arrayId === TRACE_ID && f.name === 'CTRL_TRACE' &&
+        if (state.recording && m.ts >= recT0 && f.arrayId === TRACE_ID && f.name === 'CTRL_TRACE' &&
             Array.isArray(f.data) && ((f.data.length >= 21 && f.data[13] === 1) ||
               (f.data.length >= 28 && f.data[13] === 2)) &&
             Number.isSafeInteger(Number(f.timeUsec)) && Number(f.timeUsec) > 0 &&
             trace?.us !== Number(f.timeUsec) &&
             Number.isInteger(f.data[12]) && f.data[12] >= 0 && f.data[12] <= 255) {
-          trace = { ts: m.ts, us: Number(f.timeUsec), data: f.data }
-          recRows.push(recSample(state, trace))
+          const tick = { ts: m.ts, us: Number(f.timeUsec), data: f.data,
+            mainTraceSeq: m.mainTraceSeq, mainTraceDeltaUs: m.mainTraceDeltaUs }
+          recRows.push(recSample(state, tick))
+          trace = tick
         }
         break
       }
@@ -552,7 +615,9 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'BATTERY_STATUS': {
-        const id = Number(f.id)
+        // Coercing null or an empty string into zero would overwrite PM1.
+        const id = f.id
+        if (!Number.isInteger(id) || id < 0 || id > 255) return
         const v = Array.isArray(f.voltages) ? Number(f.voltages[0]) : NaN
         const value = v > 0 && v < 65535 ? v / 1000 : NaN
         if (id === 1) {
@@ -587,6 +652,10 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         if (!name) break
         const value = Number(f.value)
         const named = { ...state.named, [name]: value }
+        if (ESC_TEMP_NAME.test(name)) {
+          if (!Number.isFinite(f.value)) return
+          inspect(name, m)
+        }
         namedTimestamps.set(name, m.ts)
         if (name === 'WTEMP' && (!Number.isFinite(value) || value <= -128)) delete named.WTEMP
         const legacyFrame = name === 'LORA_RX' && state.named.LORA_HZ === undefined &&
@@ -621,6 +690,15 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       }
       case 'STATUSTEXT': {
         const text = String(f.text).replace(/\0/g, '').trim()
+        // Router duplicates share a MAVLink sequence. Equal text alone
+        // is not a duplicate (successive motor tests can end identically).
+        const duplicate = lastStatus && m.wireSeq !== undefined && m.wireSeq === lastStatus.wireSeq &&
+          m.ts >= lastStatus.ts && m.ts - lastStatus.ts < 100 &&
+          JSON.stringify(f) === JSON.stringify(lastStatus.fields)
+        if (!duplicate) {
+          lastStatus = m
+          blackboxEvent('status', text, m)
+        }
         set({ statusText: [...get().statusText.slice(-199), { seq: ++statusSequence, ts: m.ts, severity: Number(f.severity), text }] })
         break
       }
@@ -664,22 +742,14 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       }
     }
     // Inspector registry — non-reactive (read on a timer by InspectorView).
-    const prevTs = inspector.rates[m.name]
-    if (prevTs) {
-      const dt = (m.ts - prevTs) / 1000
-      if (dt > 0) {
-        const inst = 1 / dt
-        inspector.hz[m.name] = inspector.hz[m.name] ? inspector.hz[m.name] * 0.7 + inst * 0.3 : inst
-      }
-    }
-    inspector.rates[m.name] = m.ts
-    inspector.fields[m.name] = m.fields
+    inspect(m.name === 'BATTERY_STATUS' ? 'BATTERY_STATUS[' + f.id + ']' : m.name, m)
   },
 
   setStatus: (s) => {
     const previous = get().status
     if (!s.connected || s.session !== previous.session) {
       ++connectionEpoch
+      lastStatus = undefined
       lastBootMs = 0
       if (get().recording) get().stopRecording()
       namedTimestamps.clear()
@@ -698,6 +768,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       loRaGapCursor = 0
       for (const name of Object.keys(paramAckLatest)) delete paramAckLatest[name]
       inspector.rates = {}
+      inspector.intervals = {}
       inspector.hz = {}
       inspector.fields = {}
       set({
@@ -727,9 +798,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
     recRows = []
     recEvents = []
     recT0 = Date.now()
-    recLastMode = -1
-    recLastArmed = null
-    recStatusSeen = statusSequence   // only log lines from here on
+    lastCountPaint = recT0
     trace = undefined
     set({ recording: true, recCount: 0 })
     recTimer = setInterval(() => {
@@ -738,23 +807,12 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       // repeat old controller targets to fill a gap.
       if (!trace || Date.now() - trace.ts >= 150) recRows.push(recSample(s))
 
-      // Derive events from state rather than needing every call site to report itself.
-      // Mode and arm changes are the two things you always want beside the traces, and
-      // polling them here means nothing can forget to log.
-      if (s.mode !== recLastMode) {
-        if (recLastMode !== -1) recEvents.push({ t: recElapsed(), kind: 'mode', detail: `mode ${recLastMode} -> ${s.mode}` })
-        recLastMode = s.mode
+      // Only the badge is reactive. Samples and events stay outside React.
+      const now = Date.now()
+      if (now - lastCountPaint >= 250) {
+        lastCountPaint = now
+        set({ recCount: recRows.length })
       }
-      if (s.armed !== recLastArmed) {
-        if (recLastArmed !== null) recEvents.push({ t: recElapsed(), kind: 'arm', detail: s.armed ? 'ARMED' : 'DISARMED' })
-        recLastArmed = s.armed
-      }
-      for (const line of s.statusText) {
-        if (line.seq > recStatusSeen) recEvents.push({ t: recElapsed(), kind: 'status', detail: line.text })
-      }
-      recStatusSeen = statusSequence
-
-      set({ recCount: recRows.length })
     }, 1000 / REC_HZ)
   },
 
@@ -787,7 +845,8 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   recordingEventsCsv: () => {
     if (!recEvents.length) return null
     const esc = (v: string): string => `"${v.replace(/"/g, '""')}"`
-    return ['t,kind,detail', ...recEvents.map((e) => `${e.t.toFixed(2)},${e.kind},${esc(e.detail)}`)].join('\n')
+    return ['t,kind,detail,rxEpochMs,boardUs', ...recEvents.map((e) =>
+      [e.t.toFixed(3), e.kind, esc(e.detail), e.rxEpochMs, e.boardUs ?? ''].join(','))].join('\n')
   },
 
   arm: (armed) => {
@@ -1079,7 +1138,7 @@ export function wireTelemetry(): void {
     const now = Date.now()
     const expired = [...namedTimestamps].filter(([name, stamp]) =>
       !name.startsWith('LORA_') && !['USB_RX', 'UP_TX', 'UL_RX', 'UL_DROP'].includes(name) &&
-      now - stamp >= (name === 'FRAME_ACT' ? 15000 : NAMED_STALE_MS))
+      now - stamp >= namedLifetime(name))
     const updates: Partial<TelemetryState> = {}
     if (expired.length) {
       const named = { ...state.named }

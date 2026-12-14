@@ -52,6 +52,7 @@ export default function JoystickView(): JSX.Element {
   // Live gain comes from the vehicle (NAMED_VALUE_FLOAT "GAIN") because the gain
   // buttons change it at runtime — JS_GAIN_DEFAULT is only the power-on value.
   const gain = t.named?.GAIN
+  const sending = connected && pad.connected && pad.enabled
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 900 }}>
@@ -73,7 +74,7 @@ export default function JoystickView(): JSX.Element {
             <FormControlLabel
               control={
                 <Switch
-                  checked={pad.enabled}
+                  checked={sending}
                   disabled={!connected || !pad.connected}
                   onChange={(e) => pad.setEnabled(e.target.checked)}
                 />
@@ -82,9 +83,9 @@ export default function JoystickView(): JSX.Element {
             />
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
-            {pad.enabled
+            {sending
               ? 'Sticks and buttons are being sent to the vehicle.'
-              : 'Input is shown here but NOT sent — safe for setting up the mapping.'}
+              : 'Preview only. Enable Send to vehicle to transmit inputs.'}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
             Reported pilot {reportedPilotSource() ?? 'unavailable'}
@@ -161,7 +162,7 @@ export default function JoystickView(): JSX.Element {
             </Box>
             <Box>
               <Typography variant="caption" color="text.secondary">
-                Sent to vehicle
+                {sending ? 'Sending to vehicle' : 'Preview'}
               </Typography>
               <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums', mt: 0.5 }}>
                 forward {pad.cmd.x} · lateral {pad.cmd.y}

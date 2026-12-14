@@ -102,3 +102,32 @@ test('STABILIZE joystick publishes four axes at 25 Hz and retires a silent board
   b.step()
   assert.equal(b.state().enabled,false)
 })
+
+test('joystick sticks say Preview until sending is enabled on a connected controller', () => {
+  const React = require('react')
+  const {renderToStaticMarkup}=require('react-dom/server')
+  const module={exports:{}}
+  const source=fs.readFileSync(root+'/renderer/src/views/JoystickView.tsx','utf8')
+  const code=ts.transpileModule(source,{compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX
+  }}).outputText
+  const pad={connected:true,enabled:false,axes:[],buttons:[],cmd:{x:0,y:0,r:0,z:500}}
+  const state={status:{connected:true},paramValues:{},named:{}}
+  const element=({children})=>React.createElement('div',null,children)
+  vm.runInNewContext(code,{module,exports:module.exports,require: name=>{
+    if(name==='@mui/material')return new Proxy({},{get:()=>element})
+    if(name==='../joystick/useGamepad')return {usePad:()=>pad}
+    if(name==='../store/telemetry')return {useTelemetry:select=>select(state),useThrottledTelemetry:()=>state,reportedPilotSource:()=>undefined}
+    if(name==='../components/ParamControls')return {ParamGroups:element}
+    if(name==='../metadata/srotParams')return {}
+    return require(name)
+  }})
+  const render=()=>renderToStaticMarkup(React.createElement(module.exports.default))
+  assert.match(render(),/Preview/)
+  assert.doesNotMatch(render(),/Sent to vehicle/)
+  pad.enabled=true
+  assert.match(render(),/Sending to vehicle/)
+  state.status.connected=false
+  assert.match(render(),/Preview/)
+  assert.doesNotMatch(render(),/Sending to vehicle|are being sent/)
+})

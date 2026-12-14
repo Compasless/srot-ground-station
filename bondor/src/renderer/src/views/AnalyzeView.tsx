@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import {
   Box,
   Button,
@@ -28,6 +28,7 @@ function currentSignals(): Record<string, number> {
     yaw: s.yaw * DEG,
     depth: s.depth,
     battV: s.battVolt,
+    battV2: s.battVolt2,
     battA: s.battCurr
   }
   s.rpm.forEach((r, i) => (out[`rpm${i + 1}`] = r))
@@ -35,8 +36,46 @@ function currentSignals(): Record<string, number> {
   return out
 }
 
+const imuSeries: Series[] = [
+  { key: 'roll', label: 'Roll', color: '#D0BCFF' },
+  { key: 'pitch', label: 'Pitch', color: '#7FCFB6' },
+  { key: 'yaw', label: 'Yaw', color: '#EFB8C8' }
+]
+const rpmSeries: Series[] = Array.from({ length: 8 }, (_, i) => ({
+  key: `rpm${i + 1}`,
+  label: `M${i + 1}`,
+  color: PALETTE[i % PALETTE.length]
+}))
+
+// The picker depends on names, never on their high-rate values. Reconcile
+// the list once per second and preserve the last array when it is identical.
+const SignalPicker = memo(function SignalPicker({ selected, change }: {
+  selected: string[]
+  change: React.Dispatch<React.SetStateAction<string[]>>
+}) {
+  const [keys, setKeys] = useState(() => Object.keys(currentSignals()))
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const next = Object.keys(currentSignals())
+      setKeys(prev => prev.length === next.length && prev.every((k, i) => k === next[i]) ? prev : next)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+      {keys.map(k => (
+        <Chip key={k} size="small" label={k.replace('nv:', '')}
+          color={selected.includes(k) ? 'primary' : 'default'}
+          variant={selected.includes(k) ? 'filled' : 'outlined'}
+          onClick={() => change(cur => cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k].slice(0, 6))}
+        />
+      ))}
+    </Stack>
+  )
+})
+
 export default function AnalyzeView(): JSX.Element {
-  const named = useTelemetry((s) => s.named)
+  const traceCapable = useTelemetry((s) => s.named.CTRL_CAP === 2)
   const [selected, setSelected] = useState<string[]>(['roll', 'pitch', 'yaw'])
   // Recorder state lives in the STORE, not here. Keeping it in component state meant
   // switching tabs unmounted the recorder and destroyed the flight you were capturing.
@@ -49,17 +88,8 @@ export default function AnalyzeView(): JSX.Element {
   const recordingCsv = useTelemetry((s) => s.recordingCsv)
   const recordingEventsCsv = useTelemetry((s) => s.recordingEventsCsv)
 
-  const available = useMemo(() => {
-    const base = ['roll', 'pitch', 'yaw', 'depth', 'battV', 'battA', 'rpm1', 'rpm2', 'rpm3', 'rpm4', 'rpm5', 'rpm6', 'rpm7', 'rpm8']
-    const nv = Object.keys(named).map((k) => `nv:${k}`)
-    return [...base, ...nv]
-  }, [named])
-
-  const series: Series[] = selected.slice(0, 6).map((k, i) => ({ key: k, label: k.replace('nv:', ''), color: PALETTE[i % PALETTE.length] }))
-
-  const toggle = (k: string): void =>
-    setSelected((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k].slice(0, 6)))
-
+  const series = useMemo(() => selected.map((k, i) =>
+    ({ key: k, label: k.replace('nv:', ''), color: PALETTE[i] })), [selected])
 
   const download = (text: string, name: string, type: string): void => {
     const url = URL.createObjectURL(new Blob([text], { type }))
@@ -79,17 +109,6 @@ export default function AnalyzeView(): JSX.Element {
     const ev = recordingEventsCsv()
     if (ev) download(ev, `bondor-events-${stamp}.csv`, 'text/csv')
   }
-
-  const imuSeries: Series[] = [
-    { key: 'roll', label: 'Roll', color: '#D0BCFF' },
-    { key: 'pitch', label: 'Pitch', color: '#7FCFB6' },
-    { key: 'yaw', label: 'Yaw', color: '#EFB8C8' }
-  ]
-  const rpmSeries: Series[] = Array.from({ length: 8 }, (_, i) => ({
-    key: `rpm${i + 1}`,
-    label: `M${i + 1}`,
-    color: PALETTE[i % PALETTE.length]
-  }))
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 860 }}>
@@ -120,18 +139,7 @@ export default function AnalyzeView(): JSX.Element {
           <Typography variant="subtitle2" color="text.secondary" gutterBottom>
             Custom signals ({selected.length}/6)
           </Typography>
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            {available.map((k) => (
-              <Chip
-                key={k}
-                size="small"
-                label={k.replace('nv:', '')}
-                color={selected.includes(k) ? 'primary' : 'default'}
-                variant={selected.includes(k) ? 'filled' : 'outlined'}
-                onClick={() => toggle(k)}
-              />
-            ))}
-          </Stack>
+          <SignalPicker selected={selected} change={setSelected} />
         </CardContent>
       </Card>
 
@@ -171,7 +179,7 @@ export default function AnalyzeView(): JSX.Element {
             />
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            {named.CTRL_CAP === 2 || traceSetting !== undefined
+            {traceCapable || traceSetting !== undefined
               ? 'Enable the PID recording stream for 20 Hz targets, outputs and motor commands. Check boardUs for gaps.'
               : 'CSV at 20 Hz. Unavailable PID targets and outputs stay blank.'}
           </Typography>
