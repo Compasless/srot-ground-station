@@ -18,6 +18,7 @@ function diveView(state) {
   }, children, label)
   vm.runInNewContext(code, { module, exports: module.exports, require: name => {
     if (name === '@mui/material') return new Proxy({}, { get: () => element })
+    if (name === '../store/escReadings') return fresh('renderer/src/store/escReadings.ts')
     if (name === '../store/telemetry') return {
       useTelemetry: select => select(state), useThrottledTelemetry: () => state,
       useLinkClock: () => 10000, isLoRa: () => false
@@ -67,4 +68,18 @@ test('Dive shows a board pressure fault and suppresses stale telemetry', () => {
   assert.match(render(), /Reset I²C error/)
   state.lastHeartbeatTs = 5000
   assert.doesNotMatch(render(), /Initialization failed/)
+})
+
+test('Dive displays valid idle, signed and magnitude-only RPM with named temperatures', () => {
+  const state = {
+    status: { connected: true }, paramValues: {}, lastHeartbeatTs: 10000, sessionStartedAt: 1,
+    named: { FRAME_ACT: 4, ESC_TEMP1: 0, ESC_TEMP7: 33, ESC_TEMP8: 44 },
+    lastKnown: {}, rpm: [0, 0, -650, 500, 0, NaN, 0, NaN], magnitudeOnly: 8, mode: 19, fwBehaviourRev: 20
+  }
+  const html = diveView(state)().split('Thruster RPM')[1].split('Joystick')[0]
+  assert.match(html, />M1<.*>0<.*>0 °C</)
+  assert.match(html, />-650</)
+  assert.ok(html.includes('|500|'))
+  assert.match(html, />M6<.*>—<.*>M7<.*>33 °C</)
+  assert.doesNotMatch(html, />M8<|44 °C/)
 })

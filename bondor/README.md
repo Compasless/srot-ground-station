@@ -173,6 +173,20 @@ their own sample. A fresh zero remains a real zero, while absent values render
 as an em dash. Charts break across missing samples and CSV cells stay empty.
 These rules apply independently of heartbeat or another RPM bank continuing.
 
+### Thruster readings on Dive and Setup
+
+Hengla sends two unsigned ESC_TELEMETRY banks followed by RPM_VALID. Bondor
+uses each bank once within 150 ms of reception and requires both a presence
+count and a valid RPM bit. A signed ESC_STATUS from the matching board timestamp
+takes priority. A magnitude such as `|1200|` means speed is available and
+direction is unknown. The recorder marks those nonzero channels in the
+`rpmMagnitudeOnly` bitmask (bit 0 for M1). Controllers sending only ESC_STATUS
+still work.
+
+ESC temperature comes from the fresh ESC_TEMP1 through ESC_TEMP8 named
+values. The bank temperature arrays are placeholders. A dash means no current
+reading. The LoRa bridge carries ESC_STATUS and omits the EDT temperatures.
+
 GitHub CI runs the Bondor regressions, both TypeScript checks and production build.
 
 ## Manual-control ownership

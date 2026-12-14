@@ -33,8 +33,9 @@ test('Motors tab follows the active frame during a pending parameter change', ()
   vm.runInNewContext(code, { module, exports: module.exports, require: name => {
     if (name === '@mui/material') return new Proxy({}, { get: (_, key) =>
       key === 'Button' ? ({ children, disabled }) => React.createElement('button', { disabled }, children) : element })
+    if (name === '../store/escReadings') return fresh('renderer/src/store/escReadings.ts')
     if (name === '../store/telemetry') return {
-      useTelemetry: select => select(state), useThrottledTelemetry: () => ({ rpm: [] })
+      useTelemetry: select => select(state), useThrottledTelemetry: () => ({ rpm: [0, -150], named: { ESC_TEMP1: 31 }, magnitudeOnly: 0 })
     }
     if (name === '../utils/motorTestHold') return fresh('renderer/src/utils/motorTestHold.ts')
     if (name === '../metadata/thrusterFrames') return fresh('renderer/src/metadata/thrusterFrames.ts')
@@ -44,6 +45,8 @@ test('Motors tab follows the active frame during a pending parameter change', ()
   } })
   const render = () => renderToStaticMarkup(React.createElement(module.exports.MotorsTab))
   assert.match(render(), /Mongla active/)
+  assert.match(render(), /31 °C/)
+  assert.match(render(), /-150/)
   assert.match(render(), /M7<\/span>|>M7</)
   assert.doesNotMatch(render(), />M8</)
   state.named = {}
