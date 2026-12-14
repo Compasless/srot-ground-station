@@ -70,7 +70,7 @@ npm run build      # production bundle
 ```
 
 ## Connect
-- **USB (serial)** (default): pick the ESP32's COM port (115200). Opens with DTR/RTS de-asserted so
+- **USB (serial)** (default): pick the ESP32's COM port (1000000 by default). Select 115200 for the LoRa bridge or older firmware. Opens with DTR/RTS de-asserted so
   it won't reset the board. Also the port used by the LoRa ground-station bridge.
 - **Direct UDP**: bind a local port (14550) and either auto-learn the vehicle from incoming packets
   or set an explicit host:port (e.g. the Pi/BlueOS router).

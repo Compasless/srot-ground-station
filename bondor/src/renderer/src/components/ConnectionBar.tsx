@@ -20,6 +20,7 @@ import RefreshIcon from '@mui/icons-material/Refresh'
 import { IconButton, InputAdornment } from '@mui/material'
 import { isLoRa, loRaFresh, loRaLinkStatus, useLinkClock, useTelemetry } from '../store/telemetry'
 import {
+  DIRECT_USB_BAUD,
   FLIGHT_MODE_LABELS,
   type ConnectOptions,
   type SerialPortInfo
@@ -49,7 +50,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
   const [url, setUrl] = useState('ws://blueos.local:6040')
   const [ports, setPorts] = useState<SerialPortInfo[]>([])
   const [path, setPath] = useState('')
-  const [baud, setBaud] = useState('115200')
+  const [baud, setBaud] = useState(String(DIRECT_USB_BAUD))
 
   const loadPorts = async (): Promise<void> => {
     const list = await window.bondor.listSerialPorts()
@@ -98,7 +99,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
       }
     } else if (kind === 'serial') {
       if (!path) return
-      opts = { kind, path, baud: Number(baud) || 115200 }
+      opts = { kind, path, baud: Number(baud) || DIRECT_USB_BAUD }
     } else {
       opts = { kind, url }
     }
@@ -225,8 +226,8 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
                   ))}
                 </TextField>
                 <TextField select label="Baud" value={baud} onChange={(e) => setBaud(e.target.value)}
-                  helperText="Use 1000000 only for the SROT 1 Mbaud direct USB build. Use 115200 for the LoRa bridge.">
-                  {['115200', '57600', '230400', '921600', '1000000'].map((b) => (
+                  helperText="Direct USB defaults to 1000000. Select 115200 for the LoRa bridge or older firmware.">
+                  {[String(DIRECT_USB_BAUD), '115200', '57600', '230400', '921600'].map((b) => (
                     <MenuItem key={b} value={b}>
                       {b}
                     </MenuItem>
