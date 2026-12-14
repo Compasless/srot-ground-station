@@ -36,6 +36,17 @@ test('active frame survives the five-second LoRa cadence and expires or clears o
   store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
   assert.equal(store.getState().named.FRAME_ACT, undefined)
 })
+test('Mongla disarmed capture shows seven valid zero RPMs even without signed ESC_STATUS', t => {
+  const { store } = fixture(t)
+  const ingest = (name, fields) => store.getState().ingest(message(name, fields))
+  ingest('NAMED_VALUE_FLOAT', { name: 'FRAME_ACT', value: 4 })
+  ingest('NAMED_VALUE_FLOAT', { name: 'RPM_DIR', value: 0 })
+  ingest('ESC_TELEMETRY_1_TO_4', { rpm: [0, 0, 0, 0], count: [1, 1, 1, 1], temperature: [0, 0, 0, 0] })
+  ingest('ESC_TELEMETRY_5_TO_8', { rpm: [0, 0, 0, 0], count: [1, 1, 1, 0], temperature: [0, 0, 0, 0] })
+  ingest('NAMED_VALUE_FLOAT', { name: 'RPM_VALID', value: 127, timeBootMs: 2000 })
+  assert.deepEqual(store.getState().rpm, [0, 0, 0, 0, 0, 0, 0, NaN])
+})
+
 async function advance(t, count = 120, step = 1000) {
   for (let n = 0; n < count; n++) { t.mock.timers.tick(step); await Promise.resolve() }
 }
