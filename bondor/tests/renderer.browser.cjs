@@ -66,6 +66,35 @@ test('Dive centres level and moves the horizon opposite bow-up and right bank', 
   }
 })
 
+test('Setup motor controls require explicit CLEAR and stop offering tests on unknown Hall data', async t => {
+  const page = await screen(t)
+  await feed(page)
+  await page.evaluate(() => {
+    window.rx('HEARTBEAT', {baseMode: 209, customMode: 19})
+    window.rx('NAMED_VALUE_FLOAT', { name: 'FRAME_ACT', value: 4 })
+  })
+  await page.getByText('Setup', {exact: true}).click()
+  await page.getByRole('tab', {name:'Motors'}).click()
+  const motor = page.getByRole('button', {name: /^M1\b/})
+  const all = page.getByRole('button', {name:'Run all'})
+  const named = (name, value) => page.evaluate(([name, value]) => {
+    window.rx('HEARTBEAT', {baseMode: 209, customMode: 19})
+    window.rx('NAMED_VALUE_FLOAT', {name, value})
+  }, [name, value])
+  await motor.waitFor()
+  assert.ok(await motor.isDisabled() && await all.isDisabled())
+  await named('KILL', 0)
+  assert.ok(await motor.isDisabled())
+  await named('KILL_FAULT', 0)
+  assert.ok(await motor.isEnabled() && await all.isEnabled())
+  await named('KILL_FAULT', NaN)
+  assert.ok(await motor.isDisabled())
+  await named('KILL_FAULT', 0)
+  await named('KILL', 1)
+  assert.ok(await motor.isDisabled() && await all.isDisabled())
+  assert.ok(await page.getByRole('button', {name:'Disarm', exact:true}).isEnabled())
+})
+
 test('Tuning IMAX help stays inside its column', async t => {
   const page = await screen(t)
   await feed(page)
