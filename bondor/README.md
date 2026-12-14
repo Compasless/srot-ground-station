@@ -4,7 +4,7 @@ Bondor is the SROT-native ground control & configuration app — a QGC-class too
 whole SROT firmware (teleop, AUTO/`SROT_MOVE` moves, calibration, motor test/reverse, tuning,
 autotune, LoRa black-box telemetry). Clean Material Design 3 UI (light-purple, dark/light).
 
-It is an **Electron desktop app** (native UDP + serial, no bridge) with a React + MUI UI. The same
+It is an **Electron desktop app** (native TCP, UDP and serial, no bridge) with a React + MUI UI. The same
 UI is written to be web-buildable later behind a transport shim.
 
 ## Mongla drive configuration
@@ -40,7 +40,7 @@ link connected.
 
 ## Stack
 
-- **Electron** (main process = MAVLink IO over UDP via `node-mavlink`; serial/LoRa added in Phase 6)
+- **Electron** (main process = MAVLink IO over TCP and UDP via `node-mavlink`; serial/LoRa added in Phase 6)
 - **React + TypeScript + MUI (Material 3)** renderer, `zustand` telemetry store
 - **electron-vite** build/dev tooling
 
@@ -50,7 +50,7 @@ src/
   shared/protocol.ts     types + constants shared by both processes (SROT contract)
   main/
     index.ts             Electron entry, window, IPC ↔ IO wiring
-    mavlink/connection.ts UDP socket + MAVLink 2 codec + GCS heartbeat
+    mavlink/connection.ts TCP, UDP or serial + MAVLink 2 codec + GCS heartbeat
   preload/index.ts       contextBridge → window.bondor (typed, sandboxed)
   renderer/src/
     theme/theme.ts       M3 light-purple, light+dark color schemes
@@ -72,11 +72,29 @@ npm run build      # production bundle
 ## Connect
 The Dive view warns when Hengla reports a behaviour revision below 20, the minimum required by Mongla.
 
-- **USB (serial)** (default): pick the ESP32's COM port (115200 by default, also for the LoRa bridge). If a previous connection saved 1000000, select 115200 for the current Mongla firmware. Opens with DTR/RTS de-asserted so
+- **TCP** is first on a fresh install. Use **Host** `10.42.0.2` and **Port** `5760` for Kutum.
+  Each client gets a separate stream. Bondor remembers the last transport and TCP endpoint.
+  It waits for **Connect** at launch. If you previously used UDP, choose **TCP** once.
+  Three seconds without a valid board heartbeat closes the socket. Retries back off from
+  0.5 to 5 seconds. **Disconnect** cancels retries. A new session reloads parameters and
+  starts with stick sending and motor tests off. A lost link cannot guarantee delivery of a stop.
+- **USB (serial)**: pick the ESP32's COM port (115200 by default, also for the LoRa bridge). If a previous connection saved 1000000, select 115200 for the current Mongla firmware. Opens with DTR/RTS de-asserted so
   it won't reset the board. Also the port used by the LoRa ground-station bridge.
 - **Direct UDP**: bind a local port (14550) and either auto-learn the vehicle from incoming packets
   or set an explicit host:port (e.g. the Pi/BlueOS router).
 - **BlueOS MAVLink2Rest**: transport slot reserved; wired in a follow-up.
+
+## Pool check
+
+1. Click **Connect**. Choose **TCP**. Check **Host** and **Port**, then click **Connect**. Wait for **Link OK** and **DISARMED**.
+2. Open **Setup** > **Health**. Check the ICM, BNO and motor outputs. On **Dive**, check that attitude follows the hull.
+3. With the board disarmed, check the kill switch reads **CUT** and **CLEAR** in **Health**. Leave it at **CUT** during setup.
+4. On **Dive**, confirm **Leak** reads dry. Check **PM1 (avionics)** and **PM2 (propulsion)**. Stop if readings are missing, stale or implausible.
+5. With the pressure sensor at the surface, choose **Setup** > **Sensors** > **Zero depth (baro)**. Check **Depth** on **Dive** is near zero.
+6. Secure the tethered vehicle in water. Keep people and the tether clear of the [thrusters](https://bluerobotics.com/learn/thruster-usage-guide/). Keep an operator at the kill switch. Select **Manual** on **Dive**. When clear, set the switch to **CLEAR**.
+7. In **Setup** > **Motors**, select a low test level and click **Arm**. Confirm **ARMED**. Test **M1** through **M7** one at a time. Check direction and RPM. Use **Stop** and wait for each to stop. Click **Disarm**.
+8. With the hull tethered and submerged, confirm live depth and a clear test area. On **Dive**, select **Stabilize**, confirm the mode, then **Arm**. Check attitude. Select **Depth Hold** and verify the mode and depth.
+9. Click **Disarm** and confirm **DISARMED**. Set the kill switch to **CUT**. Click **Disconnect** and close Bondor before a Mongla mission.
 
 ### Quick test without hardware
 Run any MAVLink source that emits to `udp:127.0.0.1:14550`, e.g. pymavlink:
@@ -163,7 +181,7 @@ the Hall switch is not CLEAR, the propulsion pack is unknown, the configured
 low-voltage or leak check trips, or the board reports unhealthy motor outputs.
 Missing RPM channels produce a separate warning beside Arm. The board can
 still reject a request through its own pre-arm checks. Disarm stays available.
-The LoRa bridge omits Hall evidence, so use direct USB or UDP for this check.
+The LoRa bridge omits Hall evidence, so use TCP, direct USB or UDP for this check.
 
 Arm and mode indicators come from HEARTBEAT. Command acknowledgement only means the board received a command. Calibration outcomes use board messages. Payload channels provide no physical position feedback. A single parameter edit requests a separate read and displays the returned value. Verify the separate save outcome for persistence.
 

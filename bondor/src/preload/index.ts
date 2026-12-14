@@ -29,7 +29,7 @@ const api = {
   requestParamReadIndex: (index: number): Promise<void> =>
     ipcRenderer.invoke(IPC.REQUEST_PARAM_READ_INDEX, index),
   listSerialPorts: (): Promise<SerialPortInfo[]> => ipcRenderer.invoke(IPC.LIST_SERIAL_PORTS),
-  getSettings: (): Promise<{ lastConnection?: ConnectOptions }> =>
+  getSettings: (): Promise<{ lastConnection?: ConnectOptions; lastTcp?: ConnectOptions }> =>
     ipcRenderer.invoke(IPC.GET_SETTINGS),
   setSettings: (s: { lastConnection?: ConnectOptions }): Promise<void> =>
     ipcRenderer.invoke(IPC.SET_SETTINGS, s),
