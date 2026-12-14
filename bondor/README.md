@@ -86,15 +86,19 @@ The Dive view warns when Hengla reports a behaviour revision below 20, the minim
 
 ## Pool check
 
-1. Click **Connect**. Choose **TCP**. Check **Host** and **Port**, then click **Connect**. Wait for **Link OK** and **DISARMED**.
-2. Open **Setup** > **Health**. Check the ICM, BNO and motor outputs. On **Dive**, check that attitude follows the hull.
-3. With the board disarmed, check the kill switch reads **CUT** and **CLEAR** in **Health**. Leave it at **CUT** during setup.
-4. On **Dive**, confirm **Leak** reads dry. Check **PM1 (avionics)** and **PM2 (propulsion)**. Stop if readings are missing, stale or implausible.
-5. With the pressure sensor at the surface, choose **Setup** > **Sensors** > **Zero depth (baro)**. Check **Depth** on **Dive** is near zero.
-6. Secure the tethered vehicle in water. Keep people and the tether clear of the [thrusters](https://bluerobotics.com/learn/thruster-usage-guide/). Keep an operator at the kill switch. Select **Manual** on **Dive**. When clear, set the switch to **CLEAR**.
-7. In **Setup** > **Motors**, choose a low positive test level. Click **Arm** and confirm **ARMED**. Test **M1** through **M7** one at a time. Check each jet against the [direction sheet](MOTOR_DIRECTIONS.md). Click **Stop** or let the 10 s test finish. Keep the sticks neutral and wait for the motor to stop. **The board stays armed.** When the override expires, normal mode control resumes. Check **ARMED** before the next motor. If it changed, stop and find out why. After the last motor, click **Disarm** and confirm **DISARMED**.
-8. With the hull tethered and submerged, confirm live depth and a clear test area. On **Dive**, select **Stabilize**, confirm the mode, then **Arm**. Check attitude. Select **Depth Hold** and verify the mode and depth.
-9. Click **Disarm** and confirm **DISARMED**. Set the kill switch to **CUT**. Click **Disconnect** and close Bondor before a Mongla mission.
+Use Bondor for pre-water and tethered checks only. Keep Mongla missions stopped.
+Put one person at the physical kill switch. Start with the switch at **CUT**.
+
+1. Click **Connect** → **TCP**. Check **Host** `10.42.0.2` and **Port** `5760`. Click **Connect**. Wait for **Link OK** and **DISARMED**.
+2. Open **Parameters**. Wait for the two counts to match. On **Dive**, check the horizon, **Leak** (dry), **PM1 (avionics)** and **PM2 (propulsion)**. Read **Messages**. Stop on a fault or missing required reading.
+3. Open **Setup** → **Health**. Check the ICM and BNO. With the board disarmed, check **Power switch** follows **CUT** and **CLEAR** and **Encoder** shows **No fault**. Return to **CUT**. RPM readings can disappear when the ESCs lose power.
+4. For a gamepad, open **Joystick**. Leave **Send to vehicle** off. Check the preview, button assignments and stick centres. Neutral is x, y and yaw at 0 and heave at 500. Release all buttons. Leave sending off for motor tests.
+5. With the pressure sensor at the surface and a live reading, click **Setup** → **Sensors** → **Zero depth (baro)**. Confirm **Depth** near zero on **Dive**. Secure the vehicle in water. Keep people and the tether clear of the [thrusters](https://bluerobotics.com/learn/thruster-usage-guide/).
+6. On **Dive**, select **Manual**. Confirm **Manual** and **DISARMED** in the top bar. When the area is clear, set the switch to **CLEAR**. In **Setup** → **Health**, confirm **CLEAR**, healthy outputs and **7/7** valid RPM channels. Check each temperature separately. A dash means unavailable.
+7. Open **Setup** → **Motors**. Choose a low positive test level. Click **Arm**. Wait for **ARMED**. Click **M1** once. Check its RPM and jet against the [direction sheet](MOTOR_DIRECTIONS.md). Click **Stop** or let the 10-second request end.
+8. **The board stays ARMED after a motor test.** The normal mode takes over when the override expires. Keep sticks neutral. Click **Disarm** and confirm **DISARMED** and stopped motors. Repeat steps 7–8 for **M2** through **M7**, one at a time. Stop on any unexpected result.
+9. With the hull tethered and submerged, confirm live depth and a clear test area. On **Dive**, select **Stabilize** and confirm it. For pilot input, centre the sticks and turn on **Control** (the same switch as **Joystick** → **Send to vehicle**). Changing tabs leaves sending on. Click **Arm**, confirm **ARMED** and check attitude. Select **Depth Hold** and verify the mode and depth.
+10. Centre the sticks. Click **Disarm** and confirm **DISARMED**. Set the switch to **CUT**. Turn **Control** off. Click **Disconnect**, confirm **Offline** and **close Bondor before starting any Mongla mission**.
 
 ### When to stop
 
