@@ -90,9 +90,9 @@ function SensorsTab(): JSX.Element {
 // Live RPM for one motor. Kept in its own component reading a THROTTLED snapshot: the
 // store rebuilds the rpm array on every burst, so subscribing to it from
 // MotorsTab would re-render the whole tab (and its buttons/slider) at telemetry rate.
-function MotorRpm({ index }: { index: number }): JSX.Element {
+function MotorRpm({ index, live }: { index: number; live: boolean }): JSX.Element {
   const t = useThrottledTelemetry(10)
-  const v = Math.round(t.rpm[index])
+  const v = live ? Math.round(t.rpm[index]) : NaN
   return (
     <Typography
       variant="body2"
@@ -103,7 +103,7 @@ function MotorRpm({ index }: { index: number }): JSX.Element {
         rpm
       </Typography>
       <Typography component="span" variant="caption" display="block" color="text.secondary" title={temperatureHint(index)}>
-        {escTemperature(t.named, index)}
+        {escTemperature(t.named, index, live)}
       </Typography>
     </Typography>
   )
@@ -215,7 +215,7 @@ function MotorsTab(): JSX.Element {
                   bgcolor: progress?.motor === i + 1 ? 'action.selected' : undefined }}>
                 <Typography variant="button" component="span">M{i + 1}</Typography>
                 {role && <Typography variant="caption" component="span">{role}</Typography>}
-                <MotorRpm index={i} />
+                <MotorRpm index={i} live={connected && live} />
               </Button>
             ))}
           </Box>

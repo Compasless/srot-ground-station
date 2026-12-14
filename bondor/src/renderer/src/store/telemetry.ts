@@ -374,7 +374,8 @@ export function poolHealth(s: TelemetryState, now = Date.now()) {
   const number = (v: number, suffix = '') => Number.isFinite(v) ? String(v) + suffix : 'Unknown'
   const warn = n.ESC_WARN
   const warnings = Number.isInteger(warn) && warn >= 0 && warn <= 255
-    ? Array.from({ length: 8 }, (_, i) => warn & (1 << i) ? 'M' + (i + 1) : '').filter(Boolean).join(', ') || 'None'
+    ? Array.from({ length: 8 }, (_, i) => warn & (1 << i) ? 'M' + (i + 1) : '').filter(Boolean).join(', ') ||
+      (known && !missing.length ? 'None' : 'Unknown')
     : 'Unknown'
   return {
     live, hall, identity, outputs, warnings,
