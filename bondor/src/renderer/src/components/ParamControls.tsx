@@ -21,7 +21,7 @@ export function ParamRow({ name }: { name: string }): JSX.Element {
   const setParam = useTelemetry((s) => s.setParam)
   const result = useTelemetry((s) => s.edits[name])
   const armed = useTelemetry((s) => s.armed)
-  const disabled = result?.state === 'pending' || (armed && (name === 'ATUNE_AXES' || /^MOT_[1-8]_DIRECTION$/.test(name)))
+  const disabled = name === 'SYS_PARAM_VER' || result?.state === 'pending' || (armed && (name === 'ATUNE_AXES' || /^MOT_[1-8]_DIRECTION$/.test(name)))
   const meta = getParamMeta(name)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)

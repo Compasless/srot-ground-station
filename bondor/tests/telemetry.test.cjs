@@ -1122,3 +1122,34 @@ test('pool arm requires current propulsion but treats missing RPM as advisory, a
   assert.equal(count(),2)
   assert.deepEqual(sends.at(-1).params,[0])
 })
+
+test('LoRa arms on a clear kill switch and blocks on cut, silent power board or stale link', t => {
+  const {store,sends}=fixture(t)
+  const send=(name,fields)=>store.getState().ingest(message(name,fields))
+  const named=(name,value)=>send('NAMED_VALUE_FLOAT',{name,value})
+  let frames=10
+  const beacon=kill=>{
+    send('HEARTBEAT',{baseMode:0,customMode:0})
+    named('LORA_RX',frames++)
+    named('LORA_VALID',48)
+    send('BATTERY_STATUS',{id:1,voltages:[15200]})
+    if (kill!==undefined) named('KILL',kill)
+  }
+  const count=()=>sends.filter(x=>x.command===400).length
+  const refuses=(kill,why)=>{
+    const before=count()
+    beacon(kill)
+    store.getState().arm(true)
+    assert.equal(count(),before)
+    assert.match(store.getState().feedback,why)
+  }
+  refuses(undefined,/kill switch Unknown/)
+  refuses(1,/kill switch CUT/)
+  refuses(NaN,/kill switch Unknown/)
+  beacon(0)
+  store.getState().arm(true)
+  assert.equal(count(),1)
+  t.mock.timers.tick(1000)
+  store.getState().arm(true)
+  assert.equal(count(),1)
+})
