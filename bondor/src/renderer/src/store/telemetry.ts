@@ -198,6 +198,7 @@ function recSample(s: TelemetryState, sample?: Trace): Record<string, number> {
 // Non-reactive inspector registry (updated every message, read on a timer).
 export const inspector = {
   rates: {} as Record<string, number>,
+  windows: {} as Record<string, { start: number; count: number }>,
   intervals: {} as Record<string, number>,
   hz: {} as Record<string, number>,
   fields: {} as Record<string, MavMessage['fields']>
@@ -205,13 +206,23 @@ export const inspector = {
 
 function inspect(key: string, m: MavMessage): void {
   const previous = inspector.rates[key]
-  if (previous !== undefined) {
-    const dt = m.ts - previous
-    inspector.intervals[key] = dt
-    if (dt < 0 || dt >= namedLifetime(key)) delete inspector.hz[key]
-    else if (dt > 0) {
-      const hz = 1000 / dt
-      inspector.hz[key] = inspector.hz[key] ? inspector.hz[key] * 0.7 + hz * 0.3 : hz
+  const window = inspector.windows[key]
+  const dt = previous === undefined ? undefined : m.ts - previous
+  if (dt !== undefined) inspector.intervals[key] = dt
+  if (!window || dt === undefined || dt < 0 || dt >= namedLifetime(key)) {
+    delete inspector.hz[key]
+    inspector.windows[key] = { start: m.ts, count: 0 }
+  } else {
+    // Average over elapsed time. Averaging reciprocal intervals turns the
+    // second packet of a Bar30 retry pair into a fictitious high-rate stream.
+    ++window.count
+    const elapsed = m.ts - window.start
+    if (elapsed >= 1000 || (elapsed >= 100 && inspector.hz[key] === undefined)) {
+      inspector.hz[key] = window.count * 1000 / elapsed
+      if (elapsed >= 1000) {
+        window.start = m.ts
+        window.count = 0
+      }
     }
   }
   inspector.rates[key] = m.ts
@@ -783,6 +794,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       loRaGapCursor = 0
       for (const name of Object.keys(paramAckLatest)) delete paramAckLatest[name]
       inspector.rates = {}
+      inspector.windows = {}
       inspector.intervals = {}
       inspector.hz = {}
       inspector.fields = {}
