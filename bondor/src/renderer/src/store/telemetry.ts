@@ -11,6 +11,7 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { EscReadings } from './escReadings'
+import { knownThrusterFrame, thrusterRoles } from '../metadata/thrusterFrames'
 import {
   FlightMode,
   MAV_CMD,
@@ -209,6 +210,7 @@ interface TelemetryState {
   rpm: number[]
   magnitudeOnly: number
   named: Record<string, number>
+  motorHealth?: { ts: number; ok: boolean }
   // SROT_FW_BEHAVIOUR_REV, from AUTOPILOT_VERSION.middlewareSwVersion. -1 = not read yet.
   //
   // This is the number that decides whether the vehicle brakes. duburi_ws removed its
@@ -289,6 +291,43 @@ interface EditResult { state: 'pending' | 'verified' | 'failed'; detail: string 
 export function boardFresh(s: TelemetryState, now = Date.now()): boolean {
   return s.status.connected && s.lastHeartbeatTs > 0 && now - s.lastHeartbeatTs < 3000 &&
     (!isLoRa(s) || loRaFresh(s, now))
+}
+
+// No composite "safe to arm" flag. These are separate, read-only observations.
+export function poolHealth(s: TelemetryState, now = Date.now()) {
+  const live = boardFresh(s, now)
+  const n: Record<string, number> = live ? s.named : {}
+  const hall = n.KILL === 1 ? 'CUT' : n.KILL_FAULT === 1 ? 'Encoder fault'
+    : n.KILL === 0 && n.KILL_FAULT === 0 ? 'CLEAR' : 'Unknown'
+  const identity = n.PIC_SCHEMA === 0 ? 'Unavailable'
+    : n.PIC_SCHEMA === 1 && Number.isInteger(n.PIC_PROTO) && n.PIC_PROTO > 0
+      ? 'Protocol ' + n.PIC_PROTO : 'Unknown'
+  const outputs = live && s.motorHealth && now >= s.motorHealth.ts && now - s.motorHealth.ts < NAMED_STALE_MS
+    ? s.motorHealth.ok ? 'Healthy' : 'Unhealthy' : 'Unknown'
+  // ESC_PRES is cumulative since boot. Only RPM_VALID reports current validity.
+  const count = knownThrusterFrame(n.FRAME_ACT) ? thrusterRoles(n.FRAME_ACT).length : 0
+  const mask = n.RPM_VALID
+  const known = count > 0 && Number.isInteger(mask) && mask >= 0 && mask <= 255
+  const missing: string[] = []
+  for (let i = 0; known && i < count; ++i) if (!(mask & (1 << i))) missing.push('M' + (i + 1))
+  const flag = (v: number, yes: string, no: string) => v === 1 ? yes : v === 0 ? no : 'Unknown'
+  const number = (v: number, suffix = '') => Number.isFinite(v) ? String(v) + suffix : 'Unknown'
+  const warn = n.ESC_WARN
+  const warnings = Number.isInteger(warn) && warn >= 0 && warn <= 255
+    ? Array.from({ length: 8 }, (_, i) => warn & (1 << i) ? 'M' + (i + 1) : '').filter(Boolean).join(', ') || 'None'
+    : 'Unknown'
+  return {
+    live, hall, identity, outputs, warnings,
+    encoder: flag(n.KILL_FAULT, 'Fault', 'No fault'),
+    pack: live && Number.isFinite(s.battVolt2) ? s.battVolt2.toFixed(2) + ' V' : 'Unknown',
+    valid: known ? (count - missing.length) + '/' + count : 'Unknown',
+    missing: known ? missing.join(', ') || 'None' : 'Unknown',
+    sample: flag(n.ICM_OK, 'Fresh', 'Stale'),
+    control: flag(n.ICM_CTRL, 'Active', 'Unavailable'),
+    reference: flag(n.ICM_REF, 'Available', 'Unavailable'),
+    errors: number(n.ICM_IO), missed: number(n.ICM_MISS), losses: number(n.ICM_CTL_LO),
+    samples: number(n.ICM_N), gap: Number.isFinite(n.ICM_GAP) ? n.ICM_GAP.toFixed(2) + ' ms' : 'Unknown'
+  }
 }
 
 let actionId = 0
@@ -491,6 +530,14 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'SYS_STATUS': {
+        // Hengla clears MOTOR_OUTPUTS for several faults, including a missing
+        // expected ESC. This aggregate bit alone cannot diagnose a Pico link.
+        const bit = 0x8000
+        const present = Number(f.onboardControlSensorsPresent)
+        const enabled = Number(f.onboardControlSensorsEnabled)
+        const health = Number(f.onboardControlSensorsHealth)
+        set({ motorHealth: (present & enabled & bit) && Number.isInteger(health)
+          ? { ts: m.ts, ok: !!(health & bit) } : undefined })
         // Legacy summary fallback is identified by firmware revision. Explicit ID wins.
         if (pm1ReportedById || state.fwBehaviourRev < 0 || state.fwBehaviourRev >= 18) break
         const rawVoltage = Number(f.voltageBattery)
@@ -659,7 +706,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         mode: FlightMode.MANUAL, roll: NaN, pitch: NaN, yaw: NaN,
         rollspeed: NaN, pitchspeed: NaN, yawspeed: NaN, depth: NaN,
         battVolt: NaN, battVolt2: NaN, battCurr: NaN, rpm: new Array(8).fill(NaN), magnitudeOnly: 0,
-        named: {}, edits: {}, feedback: '', paramValues: {}, paramCount: 0, statusText: s.connected ? [] : get().statusText, acks: []
+        named: {}, motorHealth: undefined, edits: {}, feedback: '', paramValues: {}, paramCount: 0, statusText: s.connected ? [] : get().statusText, acks: []
       })
     }
     set({ status: s })

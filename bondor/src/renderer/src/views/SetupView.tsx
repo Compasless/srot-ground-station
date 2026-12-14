@@ -17,6 +17,7 @@ import { isLoRa, loRaFresh, useLinkClock, useTelemetry, useThrottledTelemetry } 
 import { motorTestHold, type MotorProgress } from '../utils/motorTestHold'
 import { knownThrusterFrame, thrusterRoles } from '../metadata/thrusterFrames'
 import { ParamGroups } from '../components/ParamControls'
+import PoolHealth from '../components/PoolHealth'
 import { MAV_CMD, FlightMode } from '../../../shared/protocol'
 
 function TabPanel({ value, index, children }: { value: number; index: number; children: React.ReactNode }): JSX.Element {
@@ -261,6 +262,7 @@ export default function SetupView(): JSX.Element {
         <Tab label="Sensors" />
         <Tab label="Motors" />
         <Tab label="Config" />
+        <Tab label="Health" />
       </Tabs>
       <TabPanel value={tab} index={0}>
         <SensorsTab />
@@ -270,6 +272,9 @@ export default function SetupView(): JSX.Element {
       </TabPanel>
       <TabPanel value={tab} index={2}>
         <ConfigTab />
+      </TabPanel>
+      <TabPanel value={tab} index={3}>
+        <PoolHealth />
       </TabPanel>
     </Box>
   )
