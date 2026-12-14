@@ -24,6 +24,7 @@ export interface ParamMeta {
 // Display order for groups (anything else lands in "Other").
 export const GROUP_ORDER = [
   'Attitude PID',
+  'Rate filters and limits',
   'Depth',
   'Model-based',
   'Movement (AUTO)',
@@ -418,6 +419,20 @@ const META: Record<string, ParamMeta> = {
       'parameter is rewritten from its compiled default and the CAL_* calibration is wiped. ' +
       'Export before reflashing.'
   }
+}
+
+// Only parameters returned by the board become editable.
+for (const [axis, short, label] of [['RLL', 'R', 'Roll'], ['PIT', 'P', 'Pitch'], ['YAW', 'Y', 'Yaw']]) {
+  const group = 'Rate filters and limits'
+  const key = 'ATC_RAT_' + axis + '_'
+  META[key + 'FLTD'] = { label: label + ' derivative filter', group, unit: 'Hz', min: 0, decimals: 3 }
+  META[key + 'FLTT'] = { label: label + ' target filter', group, unit: 'Hz', min: 0, decimals: 3 }
+  META[key + 'SMAX'] = { label: label + ' feedback slew limit', group, unit: 'torque/s',
+    min: 0, max: 200, decimals: 4, help: 'Normalized. Zero disables.' }
+  META[key + 'PDMX'] = { label: label + ' P + D limit', group, unit: 'torque',
+    min: 0, max: 1, decimals: 6, help: 'Normalized. Zero disables.' }
+  META['ATC_ACC_' + short + '_MAX'] = { label: label + ' angular acceleration', group,
+    unit: '°/s²', min: 10, max: 720, step: 1, decimals: 6 }
 }
 
 // Per-thruster direction (MOT_1..8_DIRECTION).

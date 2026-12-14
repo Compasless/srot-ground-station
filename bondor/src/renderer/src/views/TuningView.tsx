@@ -35,7 +35,7 @@ export default function TuningView(): JSX.Element {
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' } }}>
       {/* PID groups */}
       <Box sx={{ minWidth: 0 }}>
-        <ParamGroups groups={['Attitude PID', 'Depth', 'Model-based']} defaultOpen="Attitude PID" />
+        <ParamGroups groups={['Attitude PID', 'Rate filters and limits', 'Depth', 'Model-based']} defaultOpen="Attitude PID" />
       </Box>
 
       {/* Live response + tune consoles */}
