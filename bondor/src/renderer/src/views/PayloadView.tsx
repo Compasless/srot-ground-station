@@ -1,3 +1,4 @@
+import { useBoardLive } from '../store/telemetry'
 import { useEffect, useState } from 'react'
 import {
   Box,
@@ -19,7 +20,7 @@ import { SERVO_FUNCTIONS, SERVO_ROLES } from '../../../shared/protocol'
 // copy of a co-owned constant gets born.
 const ROLES = SERVO_ROLES
 
-function Channel({ ch }: { ch: number }): JSX.Element {
+function Channel({ ch, connected }: { ch: number; connected: boolean }): JSX.Element {
   // ch is 1-based (SERVO1..16 → DO_SET_SERVO channel 1..16).
   const role = useTelemetry((s) => s.paramValues[`SERVO${ch}_ROLE`])
   const func = useTelemetry((s) => s.paramValues[`SERVO${ch}_FUNCTION`])
@@ -28,7 +29,6 @@ function Channel({ ch }: { ch: number }): JSX.Element {
   const trim = useTelemetry((s) => s.paramValues[`SERVO${ch}_TRIM`]) ?? 1500
   const setParam = useTelemetry((s) => s.setParam)
   const sendServo = useTelemetry((s) => s.sendServo)
-  const connected = useTelemetry((s) => s.status.connected)
 
   const [us, setUs] = useState<number>(trim)
   // Function starts hidden unless this channel already HAS one -- an assigned payload
@@ -146,6 +146,7 @@ function Channel({ ch }: { ch: number }): JSX.Element {
 }
 
 export default function PayloadView(): JSX.Element {
+  const connected = useBoardLive()
   const loaded = useTelemetry((s) => s.paramValues['SERVO1_ROLE'] !== undefined)
 
   return (
@@ -166,7 +167,7 @@ export default function PayloadView(): JSX.Element {
       ) : (
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr 1fr' }, gap: 1.5 }}>
           {Array.from({ length: 16 }, (_, i) => (
-            <Channel key={i} ch={i + 1} />
+            <Channel key={i} ch={i + 1} connected={connected} />
           ))}
         </Box>
       )}

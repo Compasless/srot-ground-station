@@ -1,3 +1,4 @@
+import { useBoardLive } from '../store/telemetry'
 import { useEffect, useState } from 'react'
 import { escTemperature, rpmLabel } from '../store/escReadings'
 import {
@@ -27,7 +28,8 @@ function TabPanel({ value, index, children }: { value: number; index: number; ch
 // ---- Sensors / calibration -------------------------------------------------
 function SensorsTab(): JSX.Element {
   const sendCommand = useTelemetry((s) => s.sendCommand)
-  const connected = useTelemetry((s) => s.status.connected && !s.armed)
+  const disarmed = useTelemetry(s => !s.armed)
+  const connected = useBoardLive() && disarmed
   const lastMsg = useTelemetry((s) => s.statusText[s.statusText.length - 1])
 
   const cal = (p: number[]): void => sendCommand(MAV_CMD.PREFLIGHT_CALIBRATION, p)

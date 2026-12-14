@@ -1,3 +1,4 @@
+import { useBoardLive } from '../store/telemetry'
 import { useEffect, useState } from 'react'
 import {
   Box,
@@ -32,7 +33,7 @@ export default function ModesView(): JSX.Element {
   const sendCommand = useTelemetry((s) => s.sendCommand)
   const setMode = useTelemetry((s) => s.setMode)
   const acks = useTelemetry((s) => s.acks)
-  const connected = useTelemetry((s) => s.status.connected)
+  const connected = useBoardLive()
   const moveState = useTelemetry((s) => s.named.MV_STATE)
   const moveProgress = useTelemetry((s) => s.named.MV_PROG)
 
