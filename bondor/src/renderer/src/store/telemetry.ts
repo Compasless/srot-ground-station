@@ -10,6 +10,7 @@
 
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
+import { EscReadings } from './escReadings'
 import {
   FlightMode,
   MAV_CMD,
@@ -109,7 +110,7 @@ const liveScalarFields = ['roll', 'pitch', 'yaw', 'rollspeed', 'pitchspeed', 'ya
   'depth', 'battVolt', 'battVolt2', 'battCurr'] as const
 type LiveScalar = typeof liveScalarFields[number]
 const liveTimestamps = new Map<LiveScalar, number>()
-const rpmTimestamps = new Array<number>(8).fill(0)
+let esc = new EscReadings()
 
 function trackScalar(field: LiveScalar, value: number, stamp: number): number {
   if (Number.isFinite(value)) liveTimestamps.set(field, stamp)
@@ -130,6 +131,7 @@ function recSample(s: TelemetryState): Record<string, number> {
   const DEG = 180 / Math.PI
   const out: Record<string, number> = {
     t: recElapsed(),
+    rpmMagnitudeOnly: s.magnitudeOnly,
     mode: s.mode,
     armed: s.armed ? 1 : 0,
     roll: s.roll * DEG,
@@ -185,6 +187,7 @@ interface TelemetryState {
   battVolt2: number // PM2
   battCurr: number
   rpm: number[]
+  magnitudeOnly: number
   named: Record<string, number>
   // SROT_FW_BEHAVIOUR_REV, from AUTOPILOT_VERSION.middlewareSwVersion. -1 = not read yet.
   //
@@ -280,6 +283,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   battVolt2: NaN,
   battCurr: NaN,
   rpm: new Array(8).fill(NaN),
+  magnitudeOnly: 0,
   named: {},
   fwBehaviourRev: -1,
   statusText: [],
@@ -381,16 +385,14 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'ESC_STATUS': {
-        const start = Number(f.index)
-        if (!Number.isInteger(start) || start < 0 || start >= 8) break
-        const rpm = [...get().rpm]
-        const arr = Array.isArray(f.rpm) ? f.rpm : []
-        for (let i = 0; i < arr.length && start + i < rpm.length; i++) {
-          const value = Number(arr[i])
-          rpm[start + i] = Number.isFinite(value) ? value : NaN
-          rpmTimestamps[start + i] = Number.isFinite(value) ? m.ts : 0
-        }
-        set({ rpm })
+        const rpm = esc.status(f.index, Array.isArray(f.rpm) ? f.rpm : [], f.timeUsec, m.ts, state.rpm)
+        if (rpm) set({ rpm })
+        break
+      }
+      case 'ESC_TELEMETRY_1_TO_4':
+      case 'ESC_TELEMETRY_5_TO_8': {
+        const base = m.name === 'ESC_TELEMETRY_1_TO_4' ? 0 : 4
+        esc.bank(base, Array.isArray(f.rpm) ? f.rpm : [], Array.isArray(f.count) ? f.count : [], m.ts)
         break
       }
       case 'NAMED_VALUE_FLOAT': {
@@ -426,7 +428,8 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         const moveTokenCapTs = name === 'MOVE_CAP'
           ? (Number.isInteger(value) && value > 0 && (value & 1) ? m.ts : 0)
           : state.moveTokenCapTs
-        set({ named, loraLastFrameTs, lastKnown, distanceCapTs, moveTokenCapTs })
+        const readings = name === 'RPM_VALID' ? esc.commit(value, f.timeBootMs, m.ts) : undefined
+        set({ named, loraLastFrameTs, lastKnown, distanceCapTs, moveTokenCapTs, ...readings })
         break
       }
       case 'STATUSTEXT': {
@@ -491,7 +494,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       ++connectionEpoch
       namedTimestamps.clear()
       liveTimestamps.clear()
-      rpmTimestamps.fill(0)
+      esc = new EscReadings()
       autoParamsRequestedAt = null
       autoVersionRequestedAt = null
       pm1ReportedById = false
@@ -512,7 +515,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         sessionStartedAt: Date.now(), armed: false,
         mode: FlightMode.MANUAL, roll: NaN, pitch: NaN, yaw: NaN,
         rollspeed: NaN, pitchspeed: NaN, yawspeed: NaN, depth: NaN,
-        battVolt: NaN, battVolt2: NaN, battCurr: NaN, rpm: new Array(8).fill(NaN),
+        battVolt: NaN, battVolt2: NaN, battCurr: NaN, rpm: new Array(8).fill(NaN), magnitudeOnly: 0,
         named: {}, paramValues: {}, paramCount: 0, statusText: s.connected ? [] : get().statusText, acks: []
       })
     }
@@ -900,8 +903,10 @@ export function wireTelemetry(): void {
         liveTimestamps.delete(field)
       }
     }
-    if (state.rpm.some((value, i) => Number.isFinite(value) && now - rpmTimestamps[i] >= NAMED_STALE_MS)) {
-      updates.rpm = state.rpm.map((value, i) => now - rpmTimestamps[i] >= NAMED_STALE_MS ? NaN : value)
+    if (state.rpm.some((value, i) => Number.isFinite(value) && now - esc.stamps[i] >= NAMED_STALE_MS)) {
+      updates.rpm = state.rpm.map((value, i) => now - esc.stamps[i] >= NAMED_STALE_MS ? NaN : value)
+      updates.magnitudeOnly = state.magnitudeOnly & updates.rpm.reduce((mask, value, i) =>
+        Number.isFinite(value) ? mask | (1 << i) : mask, 0)
     }
     if (Object.keys(updates).length) useTelemetry.setState(updates)
   }, 250)
