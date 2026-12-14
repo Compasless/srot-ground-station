@@ -103,6 +103,21 @@ test('Tuning IMAX help stays inside its column', async t => {
   assert.ok(await help.evaluate(e => e.getBoundingClientRect().right <= e.parentElement.getBoundingClientRect().right + 1))
 })
 
+test('Parameters displays the board defaults version without an editable input', async t => {
+  const page = await screen(t)
+  await feed(page)
+  await page.evaluate(() => {
+    window.rx('HEARTBEAT', {baseMode: 81, customMode: 19})
+    window.rx('PARAM_VALUE', {paramId:'SYS_PARAM_VER',paramIndex:3,paramCount:4,paramValue:4})
+  })
+  await page.getByText('Parameters', {exact:true}).click()
+  await page.getByText('Other', {exact:true}).click()
+  const row = page.locator('.MuiStack-root').filter({has:page.getByText('Parameter defaults version', {exact:true})}).last()
+  assert.equal(await row.locator('input').inputValue(), '4')
+  assert.ok(await row.locator('input').isDisabled())
+  assert.ok(await page.getByRole('button', {name:'Export', exact:true}).isEnabled())
+})
+
 test('Payload function selector fits inside its channel card', async t => {
   const page = await screen(t)
   await feed(page)
