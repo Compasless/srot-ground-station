@@ -43,7 +43,8 @@ async function feed(page) {
       { paramId, paramIndex, paramCount: fields.length, paramValue: paramIndex ? 1 : 0.444 }))
     window.rx('AUTOPILOT_VERSION', { middlewareSwVersion: 20 })
   })
-  await page.waitForTimeout(150) // batched parameter publication
+  // Use the renderer clock so its earlier parameter flush runs before test heartbeats.
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 150)))
 }
 
 test('Dive centres level and moves the horizon opposite bow-up and right bank', async t => {
@@ -80,6 +81,27 @@ test('Payload function selector fits inside its channel card', async t => {
   await page.getByText('Payload', { exact: true }).click()
   const field = page.getByRole('combobox', { name: 'Function' }).first()
   assert.ok(await field.evaluate(e => e.getBoundingClientRect().right <= e.closest('.MuiCard-root').getBoundingClientRect().right))
+})
+
+test('Modes gates moves and manoeuvres on the most recent board heartbeat', async t => {
+  const page = await screen(t)
+  await feed(page)
+  await page.getByText('Modes', {exact:true}).click()
+  const move = page.getByRole('button', {name:'Send move'})
+  const spin = page.getByRole('button', {name:'Yaw spin'})
+  const pattern = page.getByRole('button', {name:'Pattern'})
+  for (const [armed, customMode, moves, spins] of [
+    [false, 19, false, false], [true, 9, false, false], [true, 19, true, true],
+    [true, 23, true, false], [false, 9, false, false]
+  ]) {
+    await page.evaluate(([armed, customMode]) => window.rx('HEARTBEAT',
+      {baseMode:armed ? 209 : 81, customMode}), [armed, customMode])
+    await page.getByText(armed ? 'ARMED' : 'DISARMED', {exact:true}).waitFor()
+    assert.equal(await move.isEnabled(), moves)
+    assert.equal(await spin.isEnabled(), spins)
+    assert.equal(await pattern.isEnabled(), spins)
+    assert.ok(await page.getByRole('button', {name:'Surface', exact:true}).isEnabled())
+  }
 })
 
 test('Analyze keeps Record visible when the signal list grows', async t => {
