@@ -496,6 +496,10 @@ function boardAction(command: number, params: number[] = []): void {
 // A single edit is acknowledged by PARAM_VALUE and independently queried.
 // An entry in a slow parameter download must never stand in for a later read.
 function verifyEdit(id: string, value: number): void {
+  if (id === 'SYS_PARAM_VER') {
+    useTelemetry.setState({ feedback: 'SYS_PARAM_VER is read-only' })
+    return
+  }
   const s = useTelemetry.getState()
   if (!boardFresh(s) || !Number.isFinite(value) || !Number.isFinite(Math.fround(value)) ||
       (s.armed && (id === 'ATUNE_AXES' || /^MOT_[1-8]_DIRECTION$/.test(id)))) {
