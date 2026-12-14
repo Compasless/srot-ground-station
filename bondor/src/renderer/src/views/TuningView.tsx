@@ -1,3 +1,4 @@
+import { useBoardLive } from '../store/telemetry'
 import {
   Alert,
   Box,
@@ -20,6 +21,7 @@ const DEG = 180 / Math.PI
 export default function TuningView(): JSX.Element {
   const connected = useTelemetry((s) => s.status.connected)
   const armed = useTelemetry((s) => s.armed)
+  const live = useBoardLive()
   const mode = useTelemetry((s) => s.mode)
   const setMode = useTelemetry((s) => s.setMode)
   const arm = useTelemetry((s) => s.arm)
@@ -64,7 +66,7 @@ export default function TuningView(): JSX.Element {
           <CardContent>
             <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1 }}>
               <Typography variant="h6">Autotune</Typography>
-              <Chip size="small" variant="outlined" label={FLIGHT_MODE_LABELS[mode] ?? mode} />
+              <Chip size="small" variant="outlined" label={live ? FLIGHT_MODE_LABELS[mode] ?? mode : 'Mode unknown'} />
             </Stack>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
               Relay auto-tune of the rate → angle → depth PIDs. Select only from an armed pilot mode. Selection starts the tune. A tumble /
@@ -72,13 +74,13 @@ export default function TuningView(): JSX.Element {
             </Typography>
             {axes !== undefined && <ParamRow name="ATUNE_AXES" />}
             <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
-              <Button variant="outlined" disabled={!connected || !armed} onClick={() => setMode(FlightMode.AUTOTUNE)}>
+              <Button variant="outlined" disabled={!live || !armed} onClick={() => setMode(FlightMode.AUTOTUNE)}>
                 Enter Autotune
               </Button>
               <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>
                 {armed ? 'Disarm' : 'Arm'}
               </Button>
-              <Button variant="text" disabled={!connected} onClick={async () => {
+              <Button variant="text" disabled={!live} onClick={async () => {
                 const result = await saveParams()
                 useTelemetry.setState({ feedback: `Gain save · ${result.state}` })
               }}>
@@ -102,13 +104,13 @@ export default function TuningView(): JSX.Element {
                 control={
                   <Switch
                     checked={mtuneEn === 1}
-                    disabled={!connected || mtuneEn === undefined}
+                    disabled={!live || mtuneEn === undefined}
                     onChange={(e) => setParam('MTUNE_EN', e.target.checked ? 1 : 0)}
                   />
                 }
                 label="Enable"
               />
-              <Button variant="outlined" disabled={!connected || !armed || mtuneEn !== 1} onClick={() => setMode(FlightMode.MOTOR_TUNE)}>
+              <Button variant="outlined" disabled={!live || !armed || mtuneEn !== 1} onClick={() => setMode(FlightMode.MOTOR_TUNE)}>
                 Enter Motor Tune
               </Button>
               <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>
@@ -118,7 +120,7 @@ export default function TuningView(): JSX.Element {
           </CardContent>
         </Card>
 
-        {running && lastMsg && <Alert severity="info" variant="outlined">{lastMsg.text}</Alert>}
+        {live && running && lastMsg && <Alert severity="info" variant="outlined">{lastMsg.text}</Alert>}
       </Stack>
     </Box>
   )

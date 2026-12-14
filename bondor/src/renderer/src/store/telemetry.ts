@@ -889,6 +889,10 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   sendMove: (type, primary, speed, aux, timeout, requireToken) => {
     const state = get()
     const now = Date.now()
+    if (!boardFresh(state, now)) {
+      set({feedback: 'Move blocked - waiting for live board telemetry'})
+      return
+    }
     if (type === MoveType.DIST) {
       if (!canSendDistance(state, now) || !validDistanceMove(primary, speed, aux, timeout)) return
     }
@@ -929,7 +933,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   // then for the STATUSTEXT to learn the result.
   saveParams: async () => {
     const epoch = connectionEpoch
-    if (!get().status.connected) return { state: 'cancelled', detail: 'connection is closed' }
+    if (!boardFresh(get())) return { state: 'cancelled', detail: 'No live board heartbeat' }
     const ackFrom = ackSequence
     const textFrom = statusSequence
     void window.bondor.sendCommandLong({ command: MAV_CMD.PREFLIGHT_STORAGE, params: [1], session: get().status.session })
@@ -981,7 +985,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
   writeParams: async (entries, onProgress) => {
     const epoch = connectionEpoch
     const session = get().status.session
-    const stillCurrent = (): boolean => epoch === connectionEpoch && get().status.connected
+    const stillCurrent = (): boolean => epoch === connectionEpoch && boardFresh(get())
     const kind = get().status.kind
     // The LoRa bridge appears as `kind === 'serial'` — it IS a USB serial port — so link
     // kind alone cannot tell a direct board from a radio hop, and the old code paced the
@@ -1128,6 +1132,12 @@ export function useLinkClock(): number {
     return () => clearInterval(timer)
   }, [])
   return now
+}
+
+// The router keeps its UDP socket open when the vehicle disappears.
+export function useBoardLive(): boolean {
+  const now = useLinkClock()
+  return useTelemetry(s => boardFresh(s, now))
 }
 
 // Throttled snapshots keep high-rate telemetry from driving every render.
