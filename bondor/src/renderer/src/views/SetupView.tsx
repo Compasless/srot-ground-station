@@ -112,11 +112,15 @@ function MotorRpm({ index, live }: { index: number; live: boolean }): JSX.Elemen
 }
 
 // ---- Motors: test / reverse / detect ---------------------------------------
+function hallIsClear(s: ReturnType<typeof useTelemetry.getState>): boolean {
+  return s.named.KILL === 0 && s.named.KILL_FAULT === 0
+}
+
 function motorReady(s: ReturnType<typeof useTelemetry.getState>, now = Date.now()): boolean {
   return s.status.connected && s.armed && knownThrusterFrame(s.named.FRAME_ACT) &&
     (s.mode === FlightMode.MANUAL || s.mode === FlightMode.STABILIZE) &&
     s.lastHeartbeatTs > 0 && now - s.lastHeartbeatTs < 2000 &&
-    (!isLoRa(s) || loRaFresh(s, now)) && s.named.KILL !== 1 && s.named.KILL_FAULT !== 1
+    (!isLoRa(s) || loRaFresh(s, now)) && hallIsClear(s)
 }
 
 function MotorsTab(): JSX.Element {
@@ -173,11 +177,15 @@ function MotorsTab(): JSX.Element {
   const live = useTelemetry(s => s.lastHeartbeatTs > 0 && now - s.lastHeartbeatTs < 3000 && (!isLoRa(s) || loRaFresh(s, now)))
   const blocked = useTelemetry(s => !s.armed && armBlockReason(s, now))
   const rpmNotice = useTelemetry(s => !s.armed && rpmWarning(s, now))
+  const hallClear = useTelemetry(hallIsClear)
   const canStart = ready && !progress && throttle !== 0
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 720 }}>
       {blocked && <Alert severity="warning">{blocked}</Alert>}
+      {live && armed && !hallClear && (
+        <Alert severity="warning">Motor tests blocked. Check the kill switch and encoder in Health. Disarm before troubleshooting.</Alert>
+      )}
       {rpmNotice && <Alert severity="warning">{rpmNotice}</Alert>}
       {!frameReady && <Alert severity="warning">Waiting for the active thruster frame from SROT.</Alert>}
       {activeFrame !== undefined && requestedFrame !== undefined && activeFrame !== requestedFrame &&
