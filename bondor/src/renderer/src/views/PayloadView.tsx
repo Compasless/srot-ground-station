@@ -45,7 +45,7 @@ function Channel({ ch, connected }: { ch: number; connected: boolean }): JSX.Ele
   return (
     <Card>
       <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+        <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1 }}>
           <Chip size="small" label={`CH ${ch}`} />
           <TextField
             select
@@ -164,7 +164,7 @@ export default function PayloadView(): JSX.Element {
           Waiting for parameters… (they auto-load on connect; or load them on the Parameters tab).
         </Typography>
       ) : (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr 1fr' }, gap: 1.5 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: 1.5 }}>
           {Array.from({ length: 16 }, (_, i) => (
             <Channel key={i} ch={i + 1} connected={connected} />
           ))}

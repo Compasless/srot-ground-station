@@ -1,0 +1,121 @@
+// Run after npm run build. Chromium loads only the compiled renderer, with no Electron bridge.
+const { test, before, after } = require('node:test')
+const assert = require('node:assert/strict')
+const { chromium } = require('playwright-core')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+
+let browser
+before(async () => {
+  browser = await chromium.launch({
+    channel: process.env.BONDOR_BROWSER || (process.platform === 'win32' ? 'msedge' : 'chrome'),
+    args: ['--allow-file-access-from-files']
+  })
+})
+after(async () => browser?.close())
+
+async function screen(t) {
+  const page = await browser.newPage({ viewport: { width: 1264, height: 781 } })
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  t.after(async () => { await page.close(); assert.deepEqual(errors, []) })
+  page.setDefaultTimeout(5000)
+  await page.addInitScript(() => {
+    window.bondor = {
+      getSettings: async () => ({}), getStatus: async () => ({ connected: false }),
+      onStatus: fn => { window.statusEvent = fn },
+      onMessage: fn => {
+        window.rx = (name, fields) => fn({ name, fields, ts: Date.now(), session: 1,
+          sourceSystem: 1, sourceComponent: 1 })
+      }
+    }
+  })
+  await page.goto(pathToFileURL(path.resolve(__dirname, '../out/renderer/index.html')).href)
+  await page.getByText('Connect', { exact: true }).waitFor()
+  return page
+}
+
+async function feed(page) {
+  await page.evaluate(() => {
+    window.statusEvent({ connected: true, session: 1, kind: 'tcp' })
+    const fields = ['ATC_RAT_RLL_IMAX', 'SERVO1_ROLE', 'SERVO1_FUNCTION']
+    fields.forEach((paramId, paramIndex) => window.rx('PARAM_VALUE',
+      { paramId, paramIndex, paramCount: fields.length, paramValue: paramIndex ? 1 : 0.444 }))
+    window.rx('AUTOPILOT_VERSION', { middlewareSwVersion: 20 })
+  })
+  await page.waitForTimeout(150) // batched parameter publication
+}
+
+test('Dive centres level and moves the horizon opposite bow-up and right bank', async t => {
+  const page = await screen(t)
+  await feed(page)
+  for (const [pitch, roll] of [[0, 0], [10, 15], [-10, -15]]) {
+    await page.evaluate(([pitch, roll]) => {
+      window.rx('HEARTBEAT', { baseMode: 81, customMode: 19 })
+      window.rx('ATTITUDE', { pitch: pitch * Math.PI / 180, roll: roll * Math.PI / 180, yaw: 0 })
+    }, [pitch, roll])
+    await page.getByText('R ' + roll + '° · P ' + pitch + '°').waitFor()
+    const { y, size, angle } = await page.locator('svg g[transform] > rect[fill="#4a7fb5"]').evaluate(rect => {
+      const svg = rect.ownerSVGElement
+      const m = new DOMMatrix(getComputedStyle(svg.parentElement).transform)
+      return { y: rect.parentElement.transform.baseVal[0].matrix.f, size: svg.viewBox.baseVal.height,
+        angle: Math.atan2(m.b, m.a) * 180 / Math.PI }
+    })
+    assert.ok(Math.abs(y - size * (0.5 + pitch / 60)) < 0.01, 'pitch ' + pitch + ' horizon at ' + y)
+    assert.ok(Math.abs(angle + roll) < 0.01)
+  }
+})
+
+test('Tuning IMAX help stays inside its column', async t => {
+  const page = await screen(t)
+  await feed(page)
+  await page.getByText('Tuning', { exact: true }).click()
+  const help = page.getByText(/^ATC_RAT_RLL_IMAX/)
+  assert.ok(await help.evaluate(e => e.getBoundingClientRect().right <= e.parentElement.getBoundingClientRect().right + 1))
+})
+
+test('Payload function selector fits inside its channel card', async t => {
+  const page = await screen(t)
+  await feed(page)
+  await page.getByText('Payload', { exact: true }).click()
+  const field = page.getByRole('combobox', { name: 'Function' }).first()
+  assert.ok(await field.evaluate(e => e.getBoundingClientRect().right <= e.closest('.MuiCard-root').getBoundingClientRect().right))
+})
+
+test('Analyze keeps Record visible when the signal list grows', async t => {
+  const page = await screen(t)
+  await feed(page)
+  await page.getByText('Analyze', { exact: true }).click()
+  const record = page.getByRole('button', { name: 'Record', exact: true })
+  await record.click()
+  const stop = page.getByRole('button', { name: 'Stop and save' })
+  const y = await stop.evaluate(e => e.getBoundingClientRect().top)
+  await page.evaluate(() => {
+    for (let i = 0; i < 120; i++) window.rx('NAMED_VALUE_FLOAT', { name: 'SENSOR_' + i, value: i })
+  })
+  await page.getByText('SENSOR_119', { exact: true }).waitFor()
+  assert.equal(await stop.evaluate(e => e.getBoundingClientRect().top), y)
+  assert.ok(await stop.evaluate(e => e.getBoundingClientRect().bottom <= innerHeight))
+  await page.getByText('SENSOR_119', { exact: true }).scrollIntoViewIfNeeded()
+  await page.getByText('Parameters', { exact: true }).click()
+  await page.getByText('Analyze', { exact: true }).click()
+  assert.equal(await stop.evaluate(e => e.getBoundingClientRect().top), y)
+})
+
+test('Connect transfers focus before hiding the invoking button and restores it on cancel', async t => {
+  const page = await screen(t)
+  const button = page.getByRole('button', { name: 'Connect', exact: true })
+  await page.evaluate(() => {
+    const set = Element.prototype.setAttribute
+    Element.prototype.setAttribute = function (key, value) {
+      if (key === 'aria-hidden' && String(value) === 'true' && this.contains(document.activeElement))
+        window.hiddenFocus = true
+      return set.call(this, key, value)
+    }
+  })
+  await button.click()
+  await page.getByText('Cancel').click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate(() => !!window.hiddenFocus), false)
+  assert.ok(await button.evaluate(e => document.activeElement === e))
+})
