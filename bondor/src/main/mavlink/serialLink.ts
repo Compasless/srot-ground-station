@@ -3,7 +3,7 @@
 // DevKit's auto-reset (EN/GPIO0) and reboot the board.
 
 import { SerialPort } from 'serialport'
-import type { ConnectOptions, SerialPortInfo } from '../../shared/protocol'
+import { DIRECT_USB_BAUD, type ConnectOptions, type SerialPortInfo } from '../../shared/protocol'
 import type { LinkCallbacks, MavlinkLink } from './link'
 
 export async function listSerialPorts(): Promise<SerialPortInfo[]> {
@@ -21,7 +21,7 @@ export class SerialLink implements MavlinkLink {
 
   constructor(opts: ConnectOptions, cb: LinkCallbacks) {
     const path = opts.path ?? ''
-    const baudRate = opts.baud ?? 115200
+    const baudRate = opts.baud ?? DIRECT_USB_BAUD
 
     this.port = new SerialPort(
       { path, baudRate, autoOpen: false, hupcl: false },

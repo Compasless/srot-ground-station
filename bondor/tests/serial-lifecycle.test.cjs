@@ -7,7 +7,7 @@ const {root}=require('./register.cjs')
 test('disconnect during serial open retires the late descriptor without toggling DTR or reviving the link',()=>{
   const ports=[]
   class FakePort extends EventEmitter {
-    constructor(){super();this.isOpen=false;this.writable=true;this.closes=0;this.sets=[];this.writes=[];ports.push(this)}
+    constructor(opts){super();this.baud=opts.baudRate;this.isOpen=false;this.writable=true;this.closes=0;this.sets=[];this.writes=[];ports.push(this)}
     open(done){this.finishOpen=()=>{this.isOpen=true;done(null)}}
     close(){this.closes++;this.isOpen=false;this.emit('close')}
     set(value,done){this.sets.push(value);done()}
@@ -17,9 +17,14 @@ test('disconnect during serial open retires the late descriptor without toggling
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
   }).outputText
   const module={exports:{}}
-  vm.runInNewContext(code,{module,exports:module.exports,require:n=>{if(n==='serialport')return {SerialPort:FakePort};throw new Error(n)}})
+  vm.runInNewContext(code,{module,exports:module.exports,require:n=>{if(n==='../../shared/protocol')return require(root+'/shared/protocol.ts');if(n==='serialport')return {SerialPort:FakePort};throw new Error(n)}})
   const statuses=[],data=[]
   const link=new module.exports.SerialLink({kind:'serial',path:'/dev/fake'},{onStatus:s=>statuses.push(s),onData:b=>data.push(b)})
+  assert.equal(ports[0].baud,1000000)
+  const bridge=new module.exports.SerialLink({kind:'serial',path:'/dev/bridge',baud:115200},{onStatus:()=>{},onData:()=>{}})
+  assert.equal(ports[1].baud,115200)
+  bridge.close()
+  ports[1].finishOpen()
   link.close()
   ports[0].finishOpen()
   ports[0].emit('data',Buffer.from([1,2,3]))
