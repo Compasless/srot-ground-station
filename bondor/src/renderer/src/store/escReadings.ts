@@ -70,7 +70,8 @@ export class EscReadings {
 
 // ESC_TELEMETRY.temperature is zero-filled on SROT. Only the per-ESC EDT
 // named value measures temperature. It expires independently in the store.
-export function escTemperature(named: Record<string, number>, index: number): string {
+export function escTemperature(named: Record<string, number>, index: number, live = true): string {
+  if (!live || (Number.isInteger(named.RPM_VALID) && !(named.RPM_VALID & (1 << index)))) return '\u2014 \u00b0C'
   const c = named[`ESC_TEMP${index + 1}`]
   return Number.isFinite(c) ? `${c} °C` : '— °C'
 }

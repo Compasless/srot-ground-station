@@ -979,3 +979,21 @@ test('a quiet-link ESC rotation survives repeated 3.1 s gaps and expires each fi
   assert.equal(status().ESC_TEMP2, 0)
   assert.equal(status().ESC_TEMP8, undefined)
 })
+
+test('missing hardware cannot produce an all-clear ESC warning summary', t => {
+  const {store,module}=fixture(t)
+  const named=(name,value)=>store.getState().ingest(message('NAMED_VALUE_FLOAT',{name,value}))
+  const warnings=()=>module.poolHealth(store.getState()).warnings
+  store.getState().ingest(message('HEARTBEAT',{customMode:19,baseMode:0}))
+  named('FRAME_ACT',4)
+  named('ESC_WARN',0)
+  named('RPM_VALID',0)
+  assert.equal(warnings(),'Unknown')
+  named('RPM_VALID',126)
+  assert.equal(warnings(),'Unknown')
+  named('ESC_WARN',2)
+  assert.equal(warnings(),'M2')
+  named('ESC_WARN',0)
+  named('RPM_VALID',127)
+  assert.equal(warnings(),'None')
+})
