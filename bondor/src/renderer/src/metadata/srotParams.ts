@@ -272,6 +272,14 @@ const META: Record<string, ParamMeta> = {
   // Misc
   ESPNOW_EN: { label: 'ESP-NOW link', group: 'Other', options: BOOL },
   ATUNE: { label: 'Start Autotune', group: 'Other', options: BOOL },
+  ATUNE_AXES: {
+    label: 'Autotune axes', group: 'Other',
+    help: 'Select while disarmed. Attitude axes include rate and angle.',
+    options: Array.from({ length: 15 }, (_, i) => ({
+      value: i + 1,
+      label: ['Roll', 'Pitch', 'Yaw', 'Depth'].filter((_, axis) => (i + 1) & (1 << axis)).join(' + ')
+    }))
+  },
 
   // --- Frame orientation ----------------------------------------------------
   FRAME_REVERSE: {

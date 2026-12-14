@@ -11,7 +11,7 @@ import {
   Typography
 } from '@mui/material'
 import { useTelemetry } from '../store/telemetry'
-import { ParamGroups } from '../components/ParamControls'
+import { ParamGroups, ParamRow } from '../components/ParamControls'
 import LiveChart from '../components/LiveChart'
 import { FlightMode, FLIGHT_MODE_LABELS } from '../../../shared/protocol'
 
@@ -25,6 +25,7 @@ export default function TuningView(): JSX.Element {
   const arm = useTelemetry((s) => s.arm)
   const setParam = useTelemetry((s) => s.setParam)
   const saveParams = useTelemetry((s) => s.saveParams)
+  const axes = useTelemetry((s) => s.paramValues.ATUNE_AXES)
   const mtuneEn = useTelemetry((s) => s.paramValues['MTUNE_EN'])
   const lastMsg = useTelemetry((s) => s.statusText[s.statusText.length - 1])
 
@@ -69,6 +70,7 @@ export default function TuningView(): JSX.Element {
               Relay auto-tune of the rate → angle → depth PIDs. Select only from an armed pilot mode. Selection starts the tune. A tumble /
               spin-out / depth-runaway aborts and disarms automatically.
             </Typography>
+            {axes !== undefined && <ParamRow name="ATUNE_AXES" />}
             <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
               <Button variant="outlined" disabled={!connected || !armed} onClick={() => setMode(FlightMode.AUTOTUNE)}>
                 Enter Autotune

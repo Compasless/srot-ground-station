@@ -677,3 +677,14 @@ test('recording retains board trace targets, raw commands, rates, and blanks sta
   assert.equal(get(1,'rollRadS'),'0.25')
   assert.equal(get(rows.length-1,'dshot1'),'')
 })
+
+test('autotune selector offers only nonempty axis masks with firmware bit order', () => {
+  const { getParamMeta } = fresh('renderer/src/metadata/srotParams.ts')
+  const options = getParamMeta('ATUNE_AXES').options
+  assert.ok(options, 'ATUNE_AXES must be a selector')
+  assert.deepEqual(options.map(x => x.value), Array.from({ length: 15 }, (_, i) => i + 1))
+  for (const {value, label} of options) {
+    for (const [axis, bit] of [['Roll', 1], ['Pitch', 2], ['Yaw', 4], ['Depth', 8]])
+      assert.equal(label.includes(axis), Boolean(value & bit))
+  }
+})

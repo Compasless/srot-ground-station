@@ -354,7 +354,7 @@ function boardAction(command: number, params: number[] = []): void {
 function verifyEdit(id: string, value: number): void {
   const s = useTelemetry.getState()
   if (!boardFresh(s) || !Number.isFinite(value) || !Number.isFinite(Math.fround(value)) ||
-      (s.armed && /^MOT_[1-8]_DIRECTION$/.test(id))) {
+      (s.armed && (id === 'ATUNE_AXES' || /^MOT_[1-8]_DIRECTION$/.test(id)))) {
     useTelemetry.setState({ feedback: id + ' edit blocked - check link, value and arm state' })
     return
   }

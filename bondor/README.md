@@ -155,6 +155,8 @@ Arm and mode indicators come from HEARTBEAT. Command acknowledgement only means 
 
 Analyze → Record → Stop and save writes the sample CSV and available events. The 20 Hz sampler includes roll/pitch/yaw in degrees, rates in rad/s, positive-down depth, RPM and named values. On direct links with CTRL_CAP=1 it requests a temporary 10 Hz CTRL_TRACE from Hengla. Each distinct boardUs identifies one control snapshot. Rate targets and filtered rates use rad/s, attitude uses radians, depth uses metres. dshot1..8 are the controller demand codes before output permission, not measurements of electrical output. Unsupported, inactive or stale fields are blank. The stream expires automatically after a client disconnect. The radio bridge does not carry CTRL_TRACE.
 
+On firmware exposing ATUNE_AXES, Tuning shows the available axis combinations. Select while disarmed and wait for read-back. A failed rate skips its matching angle. Check status messages and refresh gains after completion to distinguish partial acceptance from a full tune.
+
 ### Joystick control
 
 Control accepts controllers with the browser standard gamepad mapping and four axes.
