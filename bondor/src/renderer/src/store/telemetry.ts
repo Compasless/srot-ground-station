@@ -108,6 +108,13 @@ let ackSequence = 0
 let connectionEpoch = 0
 const namedTimestamps = new Map<string, number>()
 const NAMED_STALE_MS = 3000
+// Pico snapshots EDT every TL_ESC_WINDOW_MS under both CTRL_TRACE settings.
+// Only this motor's named temperature refreshes it, never its counters.
+const ESC_TEMP_NAME = /^ESC_TEMP[1-8]$/
+function namedLifetime(name: string): number {
+  if (name === 'FRAME_ACT') return 15000
+  return ESC_TEMP_NAME.test(name) ? 3 * 1000 : NAMED_STALE_MS
+}
 const liveScalarFields = ['roll', 'pitch', 'yaw', 'rollspeed', 'pitchspeed', 'yawspeed',
   'depth', 'battVolt', 'battVolt2', 'battCurr'] as const
 type LiveScalar = typeof liveScalarFields[number]
@@ -173,6 +180,7 @@ function recSample(s: TelemetryState, sample?: Trace): Record<string, number> {
     yaw: s.yaw * DEG,
     depth: s.depth,
     battV: s.battVolt,
+    battV2: s.battVolt2,
     battA: s.battCurr
   }
   traceSample(out, sample)
@@ -184,11 +192,46 @@ function recSample(s: TelemetryState, sample?: Trace): Record<string, number> {
 }
 
 // Non-reactive inspector registry (updated every message, read on a timer).
-export const inspector: {
-  rates: Record<string, number>
-  hz: Record<string, number>
-  fields: Record<string, MavMessage['fields']>
-} = { rates: {}, hz: {}, fields: {} }
+export const inspector = {
+  rates: {} as Record<string, number>,
+  intervals: {} as Record<string, number>,
+  hz: {} as Record<string, number>,
+  fields: {} as Record<string, MavMessage['fields']>
+}
+
+function inspect(key: string, m: MavMessage): void {
+  const previous = inspector.rates[key]
+  if (previous !== undefined) {
+    const dt = m.ts - previous
+    inspector.intervals[key] = dt
+    if (dt < 0 || dt >= namedLifetime(key)) delete inspector.hz[key]
+    else if (dt > 0) {
+      const hz = 1000 / dt
+      inspector.hz[key] = inspector.hz[key] ? inspector.hz[key] * 0.7 + hz * 0.3 : hz
+    }
+  }
+  inspector.rates[key] = m.ts
+  inspector.fields[key] = m.fields
+}
+
+// An outage produces no packet callback. Calculate age on each display refresh.
+export function inspectorReading(key: string, now = Date.now()) {
+  const stamp = inspector.rates[key]
+  const ageMs = stamp === undefined ? undefined : now - stamp
+  const stale = ageMs !== undefined && (ageMs < 0 || ageMs >= namedLifetime(key))
+  const hz = inspector.hz[key]
+  const label = ageMs === undefined ? 'No data' : stale ? 'Stale'
+    : hz === undefined ? 'Waiting' : hz.toFixed(1) + ' Hz'
+  return { label, stale, ageMs, intervalMs: inspector.intervals[key] }
+}
+
+export function temperatureHint(index: number): string {
+  const name = 'ESC_TEMP' + (index + 1)
+  const r = inspectorReading(name)
+  if (r.ageMs === undefined) return name + ' has not arrived this session'
+  return name + ' received ' + (r.ageMs / 1000).toFixed(1) + ' s ago' +
+    (r.intervalMs === undefined ? '' : ', last interval ' + r.intervalMs + ' ms')
+}
 
 interface LastKnownTelemetry {
   attitude?: { roll: number; pitch: number; yaw: number; ts: number }
@@ -569,7 +612,9 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         break
       }
       case 'BATTERY_STATUS': {
-        const id = Number(f.id)
+        // Coercing null or an empty string into zero would overwrite PM1.
+        const id = f.id
+        if (!Number.isInteger(id) || id < 0 || id > 255) return
         const v = Array.isArray(f.voltages) ? Number(f.voltages[0]) : NaN
         const value = v > 0 && v < 65535 ? v / 1000 : NaN
         if (id === 1) {
@@ -604,6 +649,10 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
         if (!name) break
         const value = Number(f.value)
         const named = { ...state.named, [name]: value }
+        if (ESC_TEMP_NAME.test(name)) {
+          if (!Number.isFinite(f.value)) return
+          inspect(name, m)
+        }
         namedTimestamps.set(name, m.ts)
         if (name === 'WTEMP' && (!Number.isFinite(value) || value <= -128)) delete named.WTEMP
         const legacyFrame = name === 'LORA_RX' && state.named.LORA_HZ === undefined &&
@@ -690,16 +739,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       }
     }
     // Inspector registry — non-reactive (read on a timer by InspectorView).
-    const prevTs = inspector.rates[m.name]
-    if (prevTs) {
-      const dt = (m.ts - prevTs) / 1000
-      if (dt > 0) {
-        const inst = 1 / dt
-        inspector.hz[m.name] = inspector.hz[m.name] ? inspector.hz[m.name] * 0.7 + inst * 0.3 : inst
-      }
-    }
-    inspector.rates[m.name] = m.ts
-    inspector.fields[m.name] = m.fields
+    inspect(m.name === 'BATTERY_STATUS' ? 'BATTERY_STATUS[' + f.id + ']' : m.name, m)
   },
 
   setStatus: (s) => {
@@ -725,6 +765,7 @@ export const useTelemetry = create<TelemetryState>((set, get) => ({
       loRaGapCursor = 0
       for (const name of Object.keys(paramAckLatest)) delete paramAckLatest[name]
       inspector.rates = {}
+      inspector.intervals = {}
       inspector.hz = {}
       inspector.fields = {}
       set({
@@ -1094,7 +1135,7 @@ export function wireTelemetry(): void {
     const now = Date.now()
     const expired = [...namedTimestamps].filter(([name, stamp]) =>
       !name.startsWith('LORA_') && !['USB_RX', 'UP_TX', 'UL_RX', 'UL_DROP'].includes(name) &&
-      now - stamp >= (name === 'FRAME_ACT' ? 15000 : NAMED_STALE_MS))
+      now - stamp >= namedLifetime(name))
     const updates: Partial<TelemetryState> = {}
     if (expired.length) {
       const named = { ...state.named }

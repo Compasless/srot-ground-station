@@ -249,6 +249,25 @@ ESC temperature comes from the fresh ESC_TEMP1 through ESC_TEMP8 named
 values. The bank temperature arrays are placeholders. A dash means no current
 reading. The LoRa bridge carries ESC_STATUS and omits the EDT temperatures.
 
+Pico collects EDT in one-second windows. With CTRL_TRACE off, Hengla
+processes 32 ESC diagnostic fields before temperatures. With it on, Hengla
+skips those counters. Both paths require valid EDT and available transmit
+space. Delivery can vary. Bondor expires each temperature after three seconds
+without its own valid report. Hover over the temperature to distinguish a
+missed update from a channel that has never reported in this connection.
+Inspector keeps the last interval and age for each received ESC_TEMP channel.
+
+### Battery instances and Inspector
+
+BATTERY_STATUS ID 0 supplies PM1 (avionics, CSV battV) and ID 1 supplies PM2
+(propulsion, CSV battV2). Inspector tracks the two packets separately, even
+when their arrival order changes. A stale rate is labeled Stale and the
+fields remain visible with their age. After a gap the first new packet shows
+Waiting until the second packet establishes a fresh rate.
+
+Joystick shows Preview while input transmission is disabled. Sending to
+vehicle describes the local stream. Check reported pilot for ownership.
+
 GitHub CI runs the Bondor regressions, both TypeScript checks and production build.
 
 ## Manual-control ownership

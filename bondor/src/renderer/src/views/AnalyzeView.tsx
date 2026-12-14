@@ -28,6 +28,7 @@ function currentSignals(): Record<string, number> {
     yaw: s.yaw * DEG,
     depth: s.depth,
     battV: s.battVolt,
+    battV2: s.battVolt2,
     battA: s.battCurr
   }
   s.rpm.forEach((r, i) => (out[`rpm${i + 1}`] = r))

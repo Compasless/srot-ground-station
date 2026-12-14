@@ -14,7 +14,7 @@ import {
   TextField,
   Typography
 } from '@mui/material'
-import { isLoRa, loRaFresh, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
+import { isLoRa, loRaFresh, temperatureHint, useLinkClock, useTelemetry, useThrottledTelemetry } from '../store/telemetry'
 import { useGamepad } from '../joystick/useGamepad'
 import AttitudeIndicator from '../components/AttitudeIndicator'
 import HeadingIndicator from '../components/HeadingIndicator'
@@ -158,9 +158,9 @@ export default function DiveView(): JSX.Element {
               </Stack>
               <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ flex: 1 }}>
                 <Tile reserveCaption label="Depth" value={depth ? depth.value.toFixed(2) : '—'} unit="m" sub={heldLabel(depth, depthLive)} />
-                <Tile reserveCaption label="Battery 1" value={power ? power.voltage.toFixed(1) : '—'} unit="V"
+                <Tile reserveCaption label="PM1 (avionics)" value={power ? power.voltage.toFixed(1) : '—'} unit="V"
                   sub={heldLabel(power, isCurrent(power)) ?? (power && power.current >= 0 ? `${power.current.toFixed(1)} A` : undefined)} />
-                <Tile reserveCaption label="Battery 2" value={aux ? aux.value.toFixed(1) : '—'} unit="V"
+                <Tile reserveCaption label="PM2 (propulsion)" value={aux ? aux.value.toFixed(1) : '—'} unit="V"
                   sub={heldLabel(aux, isCurrent(aux))} />
                 <Tile reserveCaption label="Water" value={water ? water.value.toFixed(1) : '—'} unit="°C" sub={heldLabel(water, waterLive)} />
                 <Tile
@@ -301,7 +301,7 @@ export default function DiveView(): JSX.Element {
                   >
                     {rpmLabel(t.rpm[i], t.magnitudeOnly, i)}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block">
+                  <Typography variant="caption" color="text.secondary" display="block" title={temperatureHint(i)}>
                     {escTemperature(t.named, i)}
                   </Typography>
                 </Box>
