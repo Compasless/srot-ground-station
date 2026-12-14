@@ -7,9 +7,9 @@ autotune, LoRa black-box telemetry). Clean Material Design 3 UI (light-purple, d
 It is an **Electron desktop app** (native UDP + serial, no bridge) with a React + MUI UI. The same
 UI is written to be web-buildable later behind a transport shim.
 
-## Torpedo 7 drive configuration
+## Mongla drive configuration
 
-The owner-numbered torpedo uses `FRAME_CLASS=4` with paired Hengla revision 20
+The owner-numbered Mongla frame uses `FRAME_CLASS=4` with paired Hengla revision 20
 and Pico protocol 3. Setup and Dive label M1 bow depth CCW, M2 bow sway CW,
 M3 stern sway CCW, M4 stern depth CW, M5 stern axial CCW, M6 starboard roll CCW
 and M7 port roll CW. M8 is disabled by firmware and omitted for the active frame.
@@ -72,7 +72,7 @@ npm run build      # production bundle
 ## Connect
 The Dive view warns when Hengla reports a behaviour revision below 20, the minimum required by Mongla.
 
-- **USB (serial)** (default): pick the ESP32's COM port (115200 by default, also for the LoRa bridge). If a previous connection saved 1000000, select 115200 for the current Torpedo 7 firmware. Opens with DTR/RTS de-asserted so
+- **USB (serial)** (default): pick the ESP32's COM port (115200 by default, also for the LoRa bridge). If a previous connection saved 1000000, select 115200 for the current Mongla firmware. Opens with DTR/RTS de-asserted so
   it won't reset the board. Also the port used by the LoRa ground-station bridge.
 - **Direct UDP**: bind a local port (14550) and either auto-learn the vehicle from incoming packets
   or set an explicit host:port (e.g. the Pi/BlueOS router).
