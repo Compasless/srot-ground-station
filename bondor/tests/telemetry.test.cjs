@@ -153,6 +153,25 @@ test('barometer faults follow the board status independent of raw pressure sprea
   assert.equal(fault(), undefined)
 })
 
+test('silent router blocks move, bulk import and save until heartbeat returns', async t => {
+  const {store,sends}=fixture(t)
+  const hb=()=>store.setState({lastHeartbeatTs:Date.now(),armed:true,mode:19})
+  const move=()=>store.getState().sendMove(0,3,0.2,0,10)
+  hb()
+  t.mock.timers.tick(44264)
+  assert.equal(store.getState().status.connected,true)
+  move()
+  const save=store.getState().saveParams()
+  const write=store.getState().writeParams([{name:'RGB_BRIGHTNESS',value:65}])
+  assert.deepEqual(sends,[])
+  assert.equal((await save).state,'cancelled')
+  assert.equal((await write).cancelled,true)
+  hb()
+  move()
+  assert.equal(sends.length,1)
+  assert.equal(sends[0].command,31000)
+})
+
 test('measured moves require fresh board capability, live depth hold and valid units', t => {
   const { store, sends } = fixture(t)
   const dist = () => store.getState().sendMove(10, -0.3, 0.2, 1, 10)
@@ -172,6 +191,8 @@ test('measured moves require fresh board capability, live depth hold and valid u
 
 test('movement request tokens require a fresh capability and stay bound to the connection', t => {
   const { store, sends } = fixture(t)
+  const live=()=>store.setState({lastHeartbeatTs:Date.now(),armed:true})
+  live()
   const move = () => store.getState().sendMove(0, 3, 0.2, 0, 10)
   store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'MOVE_CAP', value: 1 }))
   move()
@@ -181,9 +202,11 @@ test('movement request tokens require a fresh capability and stay bound to the c
   assert.equal(b, a % 0x7fffff + 1)
   assert.equal(sends.at(-1).session, 1)
   t.mock.timers.tick(3000)
+  live()
   move()
   assert.equal(sends.at(-1).params.length, 5)
   store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
+  live()
   move()
   assert.equal(sends.at(-1).params.length, 5)
   assert.equal(sends.at(-1).session, 2)
@@ -209,6 +232,7 @@ test('an import stops on reconnect and never writes the remaining batch to the r
     sends.push({ ...row, session: store.getState().status.session })
     store.getState().ingest(message('PARAM_VALUE', { paramId: row.id, paramValue: row.value }, store.getState().status.session))
   }
+  store.setState({lastHeartbeatTs:Date.now()})
   const resultPromise = store.getState().writeParams(rows)
   store.getState().setStatus({ connected: false, session: 2 })
   store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
@@ -221,6 +245,7 @@ test('an import stops on reconnect and never writes the remaining batch to the r
 
 test('a save on the retired connection cannot confirm a new board or survive a reconnect', async t => {
   const { store } = fixture(t)
+  store.setState({lastHeartbeatTs:Date.now()})
   const pending = store.getState().saveParams()
   store.getState().setStatus({ connected: false, session: 2 })
   store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
@@ -234,6 +259,7 @@ test('save evidence still sees failure after both retained buffers reach capacit
   const { store } = fixture(t)
   for (let i=0; i<220; i++) store.getState().ingest(message('STATUSTEXT', {severity:6,text:'old'}))
   for (let i=0; i<60; i++) store.getState().ingest(message('COMMAND_ACK', {command:176,result:0}))
+  store.setState({lastHeartbeatTs:Date.now()})
   const pending = store.getState().saveParams()
   store.getState().ingest(message('COMMAND_ACK', {command:245,result:0}))
   store.getState().ingest(message('STATUSTEXT', {severity:3,text:'SAVE FAILED - params NOT written'}))
@@ -243,6 +269,7 @@ test('save evidence still sees failure after both retained buffers reach capacit
 
 test('an armed save reports queued until disarm without claiming persistence', async t => {
   const { store } = fixture(t)
+  store.setState({lastHeartbeatTs:Date.now()})
   const pending = store.getState().saveParams()
   store.getState().ingest(message('COMMAND_ACK', {command:245,result:0}))
   store.getState().ingest(message('STATUSTEXT', {severity:6,text:'Params save queued until disarmed'}))
@@ -252,6 +279,7 @@ test('an armed save reports queued until disarm without claiming persistence', a
 
 test('a completed save takes precedence over its earlier queue notice', async t => {
   const { store } = fixture(t)
+  store.setState({lastHeartbeatTs:Date.now()})
   const pending = store.getState().saveParams()
   store.getState().ingest(message('COMMAND_ACK', {command:245,result:0}))
   store.getState().ingest(message('STATUSTEXT', {severity:6,text:'Params save queued until disarmed'}))
@@ -290,8 +318,9 @@ test('healthy float32 parameter echo completes normally on one session', async t
     sends.push(row)
     store.getState().ingest(message('PARAM_VALUE', {paramId:row.id,paramValue:Math.fround(row.value)}))
   }
+  store.setState({lastHeartbeatTs:Date.now()})
   const pending = store.getState().writeParams([{name:'GAIN',value:0.123456789}])
-  await advance(t)
+  await advance(t, 55, 50)
   const result = await pending
   assert.deepEqual(result.failed, [])
   assert.deepEqual(result.written, ['GAIN'])

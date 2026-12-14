@@ -1,3 +1,4 @@
+import { useBoardLive } from '../store/telemetry'
 import { useMemo, useState } from 'react'
 import {
   Alert,
@@ -51,7 +52,7 @@ export default function ParamsView(): JSX.Element {
   const writeParams = useTelemetry((s) => s.writeParams)
   const reboot = useTelemetry((s) => s.reboot)
   const armed = useTelemetry((s) => s.armed)
-  const connected = useTelemetry((s) => s.status.connected)
+  const connected = useBoardLive()
   const [search, setSearch] = useState('')
 
   const [pending, setPending] = useState<PendingImport | null>(null)
@@ -323,7 +324,7 @@ export default function ParamsView(): JSX.Element {
           <Button
             variant="contained"
             onClick={doApply}
-            disabled={applying || !pending?.diff.changed.length}
+            disabled={!connected || applying || !pending?.diff.changed.length}
           >
             {applying ? 'Writing…' : `Write ${pending?.diff.changed.length ?? 0}`}
           </Button>
