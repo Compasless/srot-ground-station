@@ -1,4 +1,4 @@
-// A transport for raw MAVLink bytes. UDP or serial (USB) implement this; the
+// A transport for raw MAVLink bytes. TCP, UDP or serial (USB) implement this; the
 // MavlinkConnection owns the codec and just pipes bytes through whichever link.
 
 export interface LinkStatus {

@@ -1,4 +1,4 @@
-// Persisted operator settings — currently just the last connection used.
+// Restore the last transport and keep the TCP endpoint across USB or UDP visits.
 //
 // Deliberately a plain JSON file rather than a dependency: this is one small blob,
 // and `electron-store` would be a native-ish dep to rebuild alongside serialport for
@@ -16,6 +16,7 @@ import type { ConnectOptions } from '../shared/protocol'
 
 export interface BondorSettings {
   lastConnection?: ConnectOptions
+  lastTcp?: ConnectOptions
 }
 
 function settingsPath(): string {
@@ -33,7 +34,8 @@ export function readSettings(): BondorSettings {
 
 export function writeSettings(next: BondorSettings): void {
   try {
-    writeFileSync(settingsPath(), JSON.stringify(next, null, 2), 'utf8')
+    const lastTcp = next.lastConnection?.kind === 'tcp' ? next.lastConnection : readSettings().lastTcp
+    writeFileSync(settingsPath(), JSON.stringify({ ...next, lastTcp }, null, 2), 'utf8')
   } catch {
     /* preferences are best-effort; never surface as a connect failure */
   }

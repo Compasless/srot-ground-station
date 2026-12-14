@@ -21,6 +21,8 @@ import { IconButton, InputAdornment } from '@mui/material'
 import { isLoRa, loRaFresh, loRaLinkStatus, useLinkClock, useTelemetry } from '../store/telemetry'
 import {
   DIRECT_USB_BAUD,
+  TCP_HOST,
+  TCP_PORT,
   FLIGHT_MODE_LABELS,
   type ConnectOptions,
   type SerialPortInfo
@@ -44,7 +46,10 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
   const linkHealthy = radio ? radioStatus === 'receiving' : alive
 
   const [open, setOpen] = useState(false)
-  const [kind, setKind] = useState<ConnectOptions['kind']>('serial')
+  const [kind, setKind] = useState<ConnectOptions['kind']>('tcp')
+  const [tcpHost, setTcpHost] = useState(TCP_HOST)
+  const [tcpPort, setTcpPort] = useState(String(TCP_PORT))
+  const validTcp = !!tcpHost.trim() && /^\d+$/.test(tcpPort) && Number(tcpPort) > 0 && Number(tcpPort) <= 65535
   const [localPort, setLocalPort] = useState('14550')
   const [host, setHost] = useState('')
   const [port, setPort] = useState('14550')
@@ -68,7 +73,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
   // synchronous and IPC is not, so this cannot be done there.
   //
   // Restores the FIELDS ONLY -- it deliberately does not auto-connect. Bondor and
-  // duburi_ws take turns on one UDP port, and an unattended reconnect at launch is
+  // Mongla take turns on one UDP port, and an unattended reconnect at launch is
   // exactly how you end up silently starving a running mission (see the PORT
   // CONFLICT warning).
   useEffect(() => {
@@ -78,8 +83,13 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
       if (cancelled || !last) return
       if (last.kind) setKind(last.kind)
       if (last.localPort !== undefined) setLocalPort(String(last.localPort))
-      if (last.host !== undefined) setHost(last.host)
-      if (last.port !== undefined) setPort(String(last.port))
+      const tcp = last.kind === 'tcp' ? last : cfg.lastTcp
+      if (tcp?.host) setTcpHost(tcp.host)
+      if (tcp?.port) setTcpPort(String(tcp.port))
+      if (last.kind === 'udp') {
+        if (last.host !== undefined) setHost(last.host)
+        if (last.port !== undefined) setPort(String(last.port))
+      }
       if (last.path !== undefined) setPath(last.path)
       if (last.baud !== undefined) setBaud(String(last.baud))
       if (last.url !== undefined) setUrl(last.url)
@@ -91,7 +101,10 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
 
   const doConnect = (): void => {
     let opts: ConnectOptions
-    if (kind === 'udp') {
+    if (kind === 'tcp') {
+      if (!validTcp) return
+      opts = { kind, host: tcpHost.trim(), port: Number(tcpPort) }
+    } else if (kind === 'udp') {
       opts = {
         kind,
         localPort: Number(localPort) || 14550,
@@ -113,6 +126,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
   }
 
   const connected = status.connected
+  const retrying = status.kind === 'tcp' && !connected && !!status.waiting
 
   return (
     <AppBar position="static" color="transparent" elevation={0}
@@ -142,12 +156,12 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
           size="small"
           color={linkHealthy ? 'success' : connected && (!radio || radioStatus === 'stale') ? 'warning' : 'default'}
           variant={linkHealthy ? 'filled' : 'outlined'}
-          label={linkLabel}
+          label={retrying ? (status.error ? 'Reconnecting' : 'Connecting') : linkLabel}
         />
 
         {status.error && (
           <Typography variant="caption" color="error" sx={{ maxWidth: 260 }} noWrap title={status.error}>
-            {status.error}
+            {status.error} {retrying && status.waiting}
           </Typography>
         )}
 
@@ -177,7 +191,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
           </Typography>
         )}
 
-        {connected ? (
+        {connected || retrying ? (
           <Button color="inherit" startIcon={<LinkOffIcon />} onClick={disconnect}>
             Disconnect
           </Button>
@@ -195,6 +209,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField select label="Transport" value={kind}
               onChange={(e) => setKind(e.target.value as ConnectOptions['kind'])}>
+              <MenuItem value="tcp">TCP</MenuItem>
               <MenuItem value="serial">USB (serial)</MenuItem>
               <MenuItem value="udp">Direct UDP</MenuItem>
               <MenuItem value="mavlink2rest" disabled>
@@ -202,6 +217,13 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
               </MenuItem>
             </TextField>
 
+            {kind === 'tcp' && (
+              <>
+                <TextField label="Host" value={tcpHost} onChange={(e) => setTcpHost(e.target.value)} />
+                <TextField label="Port" value={tcpPort} onChange={(e) => setTcpPort(e.target.value)} />
+              </>
+            )}
+            <Typography variant="body2">Disconnect and close Bondor before starting a Mongla mission.</Typography>
             {kind === 'serial' && (
               <>
                 <TextField
@@ -256,7 +278,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={doConnect}>
+          <Button variant="contained" onClick={doConnect} disabled={kind === 'tcp' && !validTcp}>
             Connect
           </Button>
         </DialogActions>

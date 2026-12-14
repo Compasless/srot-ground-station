@@ -33,7 +33,7 @@ export default function PoolHealth(): JSX.Element {
   return (
     <Stack spacing={2}>
       {!h.live ? <Alert severity="warning">Waiting for a fresh vehicle heartbeat and link.</Alert>
-        : isLoRa(state) ? <Alert severity="info">LoRa carries limited diagnostics. Use direct USB or routed UDP for the full view.</Alert>
+        : isLoRa(state) ? <Alert severity="info">LoRa carries limited diagnostics. Use TCP, direct USB or routed UDP for the full view.</Alert>
         : null}
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))' }}>
         <StatusCard title="Hall kill switch" rows={[
