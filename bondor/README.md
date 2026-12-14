@@ -166,6 +166,47 @@ On a direct link, set CTRL_TRACE to On and confirm read-back before recording. T
 
 Use boardUs (ESP32 boot microseconds) for sample spacing. Each received tick gets its own row. Target angles targetRollRad, targetPitchRad and targetYawRad use radians. Rate targets and gyro use rad/s. Depth uses metres. pidRoll, pidPitch, pidYaw and pidDepth are normalized controller returns including feedforward or damping. dshot1..8 are post-mixer command codes before downstream output permission. A blank indicates an inactive output, absent target or missing sample. In particular, yaw rate steering has no heading target. Inspect the independent RPM validity and direction flags before comparing demand and response.
 
+#### Reading the sample and event clocks
+
+Recorded trace rows and incoming events use the main process receive time in
+milliseconds (\`rxEpochMs\`). The \`t\` column gives seconds since Record.
+Local commands use their issuance time. Arm and mode changes come from
+heartbeat transitions. The event \`boardUs\` column is populated only when
+the message supplies a microsecond timestamp or boot milliseconds.
+Standard HEARTBEAT and STATUSTEXT have neither, so their board time stays
+blank. A heartbeat transition can lag the physical change by a heartbeat
+interval. Repeated status text with different packet sequences is retained.
+
+For trace analysis, filter to rows with \`boardUs\`. A row with a blank board
+clock is a fallback telemetry snapshot. Each forward jump **over 100 ms**
+between recorded ticks is marked on the following row.
+
+| Sample CSV field | Interpretation |
+| --- | --- |
+| \`traceGapUs\` | Full interval in microseconds between recorded ticks when over 100 ms, including the normal sample period. |
+| \`mainTraceSeq\` | Per-connection count of distinct consecutive trace timestamps seen by the decoder before renderer delivery. |
+| \`mainTraceDeltaUs\` | Board time difference from the preceding decoded tick. Negative means the timestamp went backwards. |
+| \`traceMissingAfterDecode\` | Decoded ticks absent between these two recorded rows. Blank on the first tick. |
+| \`rendererDelayMs\` | Host time between decode and recorder ingestion. A busy renderer can add latency even when all rows arrive. |
+
+A 350,000 us gap with zero missing after decode means the decoder already
+saw that gap. Possible sources include firmware scheduling, the serial link,
+router, UDP delivery or decoding. A positive missing count means at least
+one tick reached the decoder but did not make the log. Compare with a router
+capture to narrow the upstream path. The first and last samples cannot
+establish coverage outside their timestamps.
+
+#### Recording on Linux Wayland
+
+Bondor selects software rendering at startup when Linux reports
+\`XDG_SESSION_TYPE=wayland\` or \`WAYLAND_DISPLAY\`. This avoids the GPU
+compositor freeze seen during recording. For a session without those
+variables, launch the built app from the bondor directory with
+\`BONDOR_GPU=0 npm start\`. Use \`BONDOR_GPU=1 npm start\` to opt back into
+Electron's normal GPU selection. Restart the application for a change to
+take effect. Charts sample independently of the recorder and redraw at
+most four times per second. Each pixel column keeps signal extrema.
+
 On firmware exposing ATUNE_AXES, Tuning shows the available axis combinations. Select while disarmed and wait for read-back. A failed rate skips its matching angle. Check status messages and refresh gains after completion to distinguish partial acceptance from a full tune.
 
 ### Joystick control

@@ -780,3 +780,80 @@ test('Tuning groups every rate filter, acceleration and feedback limit by name a
     assert.deepEqual([acc.min,acc.max],[10,720])
   }
 })
+
+test('arrival clocks preserve every transition and distinct identical status during a stalled renderer', t => {
+  const { store } = fixture(t)
+  const api = store.getState()
+  const heartbeat = (ts, armed, mode = 0) => api.ingest({ ...message('HEARTBEAT',
+    { baseMode: armed ? 128 : 0, customMode: mode }), ts })
+  heartbeat(9990, false)
+  api.startRecording()
+  // Dispatch the entire backlog at once, without a single timer callback.
+  t.mock.timers.setTime(118000)
+  heartbeat(11000, true)
+  heartbeat(11020, true)
+  heartbeat(11055, true, 2)
+  for (const [ts, seq] of [[12101, 51], [12102, 51], [13102, 62], [14103, 75]]) {
+    api.ingest({ ...message('STATUSTEXT', { text: 'Motor test ended', severity: 6 }), ts, wireSeq: seq })
+  }
+  api.ingest({ ...message('STATUSTEXT', { text: 'timed', timeBootMs: 444 }), ts: 15000 })
+  heartbeat(90300, false, 2)
+  api.stopRecording()
+  const csv = api.recordingEventsCsv()
+  assert.ok(csv)
+  const [header, ...rows] = csv.split('\n').map(r => r.split(','))
+  const column = (row, name) => row[header.indexOf(name)]
+  assert.deepEqual(rows.map(r => [Number(r[0]),r[1]]),
+    [[1,'arm'],[1.055,'mode'],[2.101,'status'],[3.102,'status'],[4.103,'status'],[5,'status'],[80.3,'arm']])
+  assert.equal(column(rows[0], 'boardUs'), '')
+  assert.equal(column(rows[5], 'boardUs'), '444000')
+  assert.equal(column(rows[6], 'rxEpochMs'), '90300')
+})
+
+function recordingTrace(us, ts, seq, delta) {
+  const data = Array(28).fill(0)
+  data[12]=127; data[13]=2
+  return { ...message('DEBUG_FLOAT_ARRAY',{ arrayId:21315,name:'CTRL_TRACE',timeUsec:us,data }),
+    ts, mainTraceSeq:seq, mainTraceDeltaUs:delta }
+}
+
+test('trace CSV distinguishes board-time gaps before IPC from missing decoded rows and UI delay', t => {
+  const { store } = fixture(t)
+  const api=store.getState()
+  api.startRecording()
+  t.mock.timers.setTime(12000)
+  for(const args of [[100000,10010,5,50000],[200000,10110,6,100000],
+    [550000,10460,7,350000],[900000,10810,14,50000],[2000,10812,15,-898000]]) {
+    api.ingest(recordingTrace(...args))
+  }
+  api.stopRecording()
+  const [keys,...rows]=api.recordingCsv().split('\n').map(r=>r.split(','))
+  const col=k=>rows.map(r=>r[keys.indexOf(k)])
+  assert.deepEqual(col('t'),['0.01','0.11','0.46','0.81','0.812'])
+  assert.deepEqual(col('traceGapUs'),['','','350000','350000',''])
+  assert.deepEqual(col('traceMissingAfterDecode'),['','0','0','6','0'])
+  assert.deepEqual(col('mainTraceDeltaUs'),['50000','100000','350000','50000','-898000'])
+  assert.equal(col('rendererDelayMs')[0],'1990')
+  api.startRecording()
+  api.ingest(recordingTrace(6000000,12001,99,5998000))
+  api.stopRecording()
+  const fresh=api.recordingCsv().split('\n').map(r=>r.split(','))
+  assert.equal(fresh[1][fresh[0].indexOf('traceGapUs')],'')
+})
+
+test('5000 controller samples are independent of chart and count refresh', t => {
+  const {store}=fixture(t)
+  const api=store.getState()
+  let updates=0
+  api.startRecording()
+  const unsubscribe=store.subscribe(()=>updates++)
+  for(let i=1;i<=5000;i++) {
+    t.mock.timers.tick(50)
+    api.ingest(recordingTrace(i*50000,Date.now(),i,50000))
+  }
+  unsubscribe()
+  api.stopRecording()
+  assert.ok(updates<=1000, String(updates))
+  const [keys,...rows]=api.recordingCsv().split('\n').map(r=>r.split(','))
+  assert.equal(rows.filter(r=>r[keys.indexOf('boardUs')]).length,5000)
+})

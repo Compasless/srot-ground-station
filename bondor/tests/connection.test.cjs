@@ -101,3 +101,53 @@ test('a delayed import/save IPC request cannot write to a successor connection',
   connection.sendParamSet({id:'GAIN',value:0.5,session:current})
   assert.equal(links[1].writes.length,before+1)
 })
+
+test('trace sequence is assigned before IPC and ignores duplicate board ticks and other sources', async t => {
+  const {links,messages}=fixture(t)
+  for(const [us, sys] of [[100000,1],[150000,2],[100000,1],[450000,1],[500000,1]]) {
+    const f = new common.DebugFloatArray()
+    f.timeUsec=BigInt(us); f.arrayId=21315; f.name='CTRL_TRACE'
+    f.data=Array(58).fill(0); f.data[12]=127; f.data[13]=2
+    links[0].cb.onData(await bytes(f,sys))
+  }
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(messages.map(m=>[m.mainTraceSeq,m.mainTraceDeltaUs]),
+    [[1,undefined],[1,undefined],[2,350000],[3,50000]])
+})
+
+test('252 seconds of MAVLink replay: stalled display vs gaps before and after decode', async t => {
+  const {links,messages,connection}=fixture(t)
+  const store=fresh('renderer/src/store/telemetry.ts').useTelemetry
+  store.getState().setStatus(connection.getStatus())
+  const api=store.getState()
+  const wire=new MavLinkProtocolV2(1,1)
+  const sample=new common.DebugFloatArray()
+  sample.arrayId=21315; sample.name='CTRL_TRACE'
+  sample.data=Array(58).fill(0); sample.data[12]=127; sample.data[13]=2
+  for(let pass=0;pass<2;++pass) {
+    messages.length=0
+    api.startRecording()
+    // 5040 ticks at 20 Hz. Deliver everything in one renderer turn
+    // after main has parsed the tail. No UI or recorder timer required.
+    for(let i=1;i<=5040;i++) {
+      if(pass && i%90>=10 && i%90<16 && i<52*90) continue
+      sample.timeUsec=BigInt(i*50000)
+      links[0].cb.onData(wire.serialize(sample,i%256))
+    }
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(messages.length,5040-pass*52*6)
+    for(const m of messages) {
+      const tick=Number(m.fields.timeUsec)/50000
+      if(pass && tick>=4900 && tick<4906) continue
+      api.ingest(m)
+    }
+    api.stopRecording()
+    const [keys,...data]=api.recordingCsv().split('\n').map(r=>r.split(','))
+    const rows=data.filter(r=>r[keys.indexOf('boardUs')])
+    assert.equal(rows.length,5040-pass*53*6)
+    const gaps=rows.filter(r=>Number(r[keys.indexOf('traceGapUs')])>100000)
+    assert.equal(gaps.length,pass*53)
+    assert.equal(gaps.filter(r=>r[keys.indexOf('mainTraceDeltaUs')]==='350000').length,pass*52)
+    assert.equal(gaps.filter(r=>r[keys.indexOf('traceMissingAfterDecode')]==='6').length,pass)
+  }
+})
