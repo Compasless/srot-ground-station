@@ -105,6 +105,9 @@ export default function AnalyzeView(): JSX.Element {
             <Typography variant="subtitle2" color="text.secondary" gutterBottom>
               Motor RPM
             </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Speeds without direction plot as magnitudes. Check the RPM direction flags in the recording.
+            </Typography>
             <LiveChart series={rpmSeries} sample={currentSignals} windowSec={15} height={160} />
           </CardContent>
         </Card>

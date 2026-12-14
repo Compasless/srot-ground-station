@@ -36,6 +36,101 @@ test('active frame survives the five-second LoRa cadence and expires or clears o
   store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
   assert.equal(store.getState().named.FRAME_ACT, undefined)
 })
+test('Mongla disarmed capture shows seven valid zero RPMs even without signed ESC_STATUS', t => {
+  const { store } = fixture(t)
+  const ingest = (name, fields) => store.getState().ingest(message(name, fields))
+  ingest('NAMED_VALUE_FLOAT', { name: 'FRAME_ACT', value: 4 })
+  ingest('NAMED_VALUE_FLOAT', { name: 'RPM_DIR', value: 0 })
+  ingest('ESC_TELEMETRY_1_TO_4', { rpm: [0, 0, 0, 0], count: [1, 1, 1, 1], temperature: [0, 0, 0, 0] })
+  ingest('ESC_TELEMETRY_5_TO_8', { rpm: [0, 0, 0, 0], count: [1, 1, 1, 0], temperature: [0, 0, 0, 0] })
+  ingest('NAMED_VALUE_FLOAT', { name: 'RPM_VALID', value: 127, timeBootMs: 2000 })
+  assert.deepEqual(store.getState().rpm, [0, 0, 0, 0, 0, 0, 0, NaN])
+})
+
+test('RPM banks need presence, fresh values and a per-burst validity bit', async t => {
+  const { store, module } = fixture(t)
+  module.wireTelemetry()
+  await Promise.resolve()
+  const { rpmLabel } = fresh('renderer/src/store/escReadings.ts')
+  const ingest = (name, fields) => store.getState().ingest(message(name, fields))
+  const bank = () => ingest('ESC_TELEMETRY_1_TO_4', { rpm: [122, 0, 87, 6], count: [1, 1, 0, 1] })
+  const valid = value => ingest('NAMED_VALUE_FLOAT', { name: 'RPM_VALID', value, timeBootMs: Date.now() })
+  bank()
+  assert.ok(store.getState().rpm.every(Number.isNaN))
+  valid(0b0111)
+  assert.deepEqual(store.getState().rpm.slice(0, 4), [122, 0, NaN, NaN])
+  assert.equal(rpmLabel(122, store.getState().magnitudeOnly, 0), '|122|')
+  assert.equal(rpmLabel(0, store.getState().magnitudeOnly, 1), '0')
+  valid(255) // Dropped banks cannot reuse an old sample.
+  assert.ok(store.getState().rpm.every(Number.isNaN))
+  bank()
+  t.mock.timers.tick(200) // Mask from the next burst
+  valid(255)
+  assert.ok(store.getState().rpm.every(Number.isNaN))
+  for (const invalid of [0, -1, 256, 1.5, NaN]) {
+    bank()
+    valid(invalid)
+    assert.ok(store.getState().rpm.every(Number.isNaN))
+  }
+  bank()
+  valid(1)
+  t.mock.timers.tick(3000)
+  assert.ok(store.getState().rpm.every(Number.isNaN))
+  assert.equal(store.getState().magnitudeOnly, 0)
+})
+
+test('signed RPM is preferred only for the matching burst and only on valid channels', t => {
+  const { store } = fixture(t)
+  const ingest = (name, fields) => store.getState().ingest(message(name, fields))
+  const valid = timeBootMs => ingest('NAMED_VALUE_FLOAT', { name: 'RPM_VALID', value: 0x71, timeBootMs })
+  const banks = () => {
+    ingest('ESC_TELEMETRY_1_TO_4', { rpm: [180, 33, 44, 55], count: [1, 1, 1, 1] })
+    ingest('ESC_TELEMETRY_5_TO_8', { rpm: [12, 0, 56, 0], count: [1, 1, 1, 0] })
+  }
+  valid(1000)
+  ingest('ESC_STATUS', { timeUsec: 1200000, index: 0, rpm: [-179, 33, 44, 55] })
+  banks()
+  valid(1200)
+  assert.deepEqual(store.getState().rpm, [-179, NaN, NaN, NaN, 12, 0, 56, NaN])
+  assert.equal(store.getState().magnitudeOnly, 0x50)
+  store.getState().startRecording()
+  t.mock.timers.tick(50)
+  store.getState().stopRecording()
+  const [header, row] = store.getState().recordingCsv().split('\n')
+  assert.equal(row.split(',')[header.split(',').indexOf('rpmMagnitudeOnly')], '80')
+  ingest('ESC_STATUS', { timeUsec: 1200000, index: 0, rpm: [-179, 33, 44, 55] })
+  banks()
+  valid(1400)
+  assert.equal(store.getState().rpm[0], 180)
+  assert.equal(store.getState().magnitudeOnly, 0x51)
+  banks()
+  store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
+  store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'RPM_VALID', value: 255 }, 2))
+  assert.ok(store.getState().rpm.every(Number.isNaN))
+})
+
+test('ESC temperatures use only fresh ESC_TEMP1..8, including a measured zero', async t => {
+  const { store, module } = fixture(t)
+  module.wireTelemetry()
+  await Promise.resolve()
+  const { escTemperature } = fresh('renderer/src/store/escReadings.ts')
+  const temp = i => escTemperature(store.getState().named, i)
+  for (let i = 0; i < 8; i++) {
+    store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'ESC_TEMP' + (i + 1), value: i }))
+  }
+  for (const name of ['ESC_TELEMETRY_1_TO_4', 'ESC_TELEMETRY_5_TO_8']) {
+    store.getState().ingest(message(name, { temperature: [0, 0, 0, 0] }))
+  }
+  for (let i = 0; i < 8; i++) assert.equal(temp(i), i + ' °C')
+  t.mock.timers.tick(2000)
+  store.getState().ingest(message('NAMED_VALUE_FLOAT', { name: 'ESC_TEMP2', value: 29 }))
+  t.mock.timers.tick(1000)
+  assert.equal(temp(0), '— °C')
+  assert.equal(temp(1), '29 °C')
+  store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
+  assert.equal(temp(1), '— °C')
+})
+
 async function advance(t, count = 120, step = 1000) {
   for (let n = 0; n < count; n++) { t.mock.timers.tick(step); await Promise.resolve() }
 }
