@@ -194,7 +194,7 @@ export const SERVO_FUNCTIONS = [
   { value: 6, name: 'AUX', label: 'Aux' }
 ] as const
 
-export const DIRECT_USB_BAUD = 1_000_000
+export const DIRECT_USB_BAUD = 115_200
 
 export interface ConnectOptions {
   kind: 'udp' | 'serial' | 'mavlink2rest'
@@ -202,7 +202,7 @@ export interface ConnectOptions {
   host?: string
   port?: number
   localPort?: number
-  // serial (USB): COM/tty path + baud (direct 1 Mbaud, LoRa bridge 115200)
+  // serial (USB): COM/tty path + baud (direct and LoRa bridge default to 115200)
   path?: string
   baud?: number
   // mavlink2rest: base URL of the BlueOS MAVLink2Rest websocket/REST endpoint
