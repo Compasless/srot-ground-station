@@ -71,20 +71,6 @@ test('Dive shows a board pressure fault and suppresses stale telemetry', () => {
   assert.doesNotMatch(render(), /Initialization failed/)
 })
 
-test('Dive displays valid idle, signed and magnitude-only RPM with named temperatures', () => {
-  const state = {
-    status: { connected: true }, paramValues: {}, lastHeartbeatTs: 10000, sessionStartedAt: 1,
-    named: { FRAME_ACT: 4, ESC_TEMP1: 0, ESC_TEMP7: 33, ESC_TEMP8: 44 },
-    lastKnown: {}, rpm: [0, 0, -650, 500, 0, NaN, 0, NaN], magnitudeOnly: 8, mode: 19, fwBehaviourRev: 20
-  }
-  const html = diveView(state)().split('Thruster RPM')[1].split('Joystick')[0]
-  assert.match(html, />M1<.*>0<.*>0 °C</)
-  assert.match(html, />-650</)
-  assert.ok(html.includes('|500|'))
-  assert.match(html, />M6<.*>—<.*>M7<.*>33 °C</)
-  assert.doesNotMatch(html, />M8<|44 °C/)
-})
-
 test('missing hardware hides stale tiles and placeholder pressure while keeping fault text', () => {
   const state = {
     status: { connected: true }, paramValues: {}, lastHeartbeatTs: 10000, sessionStartedAt: 1,
@@ -102,4 +88,18 @@ test('missing hardware hides stale tiles and placeholder pressure while keeping 
   for (const value of ['4.25','16.7','26.8','37 \u00b0C']) assert.ok(render().includes(value))
   state.lastHeartbeatTs = 1
   assert.doesNotMatch(render(), /4\.25|16\.7|26\.8|37 \u00b0C/)
+})
+
+test('Dive displays valid idle, signed and magnitude-only RPM with named temperatures', () => {
+  const state = {
+    status: { connected: true }, paramValues: {}, lastHeartbeatTs: 10000, sessionStartedAt: 1,
+    named: { FRAME_ACT: 4, ESC_TEMP1: 0, ESC_TEMP7: 33, ESC_TEMP8: 44 },
+    lastKnown: {}, rpm: [0, 0, -650, 500, 0, NaN, 0, NaN], magnitudeOnly: 8, mode: 19, fwBehaviourRev: 20
+  }
+  const html = diveView(state)().split('Thruster RPM')[1].split('Joystick')[0]
+  assert.match(html, />M1<.*>0<.*>0 °C</)
+  assert.match(html, />-650</)
+  assert.ok(html.includes('|500|'))
+  assert.match(html, />M6<.*>—<.*>M7<.*>33 °C</)
+  assert.doesNotMatch(html, />M8<|44 °C/)
 })
