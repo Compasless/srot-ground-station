@@ -979,3 +979,22 @@ test('a quiet-link ESC rotation survives repeated 3.1 s gaps and expires each fi
   assert.equal(status().ESC_TEMP2, 0)
   assert.equal(status().ESC_TEMP8, undefined)
 })
+
+test('Inspector counts paired Bar30 reports over elapsed time, including UDP batches', t => {
+  const {store,module}=fixture(t)
+  const ingest=()=>store.getState().ingest(message('STATUSTEXT',{text:'Bar30 reset I2C error'}))
+  const read=()=>module.inspectorReading('STATUSTEXT')
+  for (const dt of [0,9,1991,9,1991,9]) {
+    t.mock.timers.tick(dt)
+    ingest()
+  }
+  assert.equal(read().label,'1.0 Hz')
+  assert.equal(read().intervalMs,9)
+  t.mock.timers.tick(3100)
+  ingest()
+  assert.equal(read().label,'Waiting')
+  ingest()
+  t.mock.timers.tick(2000)
+  ingest()
+  assert.equal(read().label,'1.0 Hz')
+})
