@@ -9,7 +9,7 @@ function bench() {
   let tick
   let now = 0
   let pads = []
-  let link = { status: { connected: true, session: 7 } }
+  let link = { status: { connected: true, session: 7 }, lastHeartbeatTs: Date.now() }
   const sent = []
   const module = { exports: {} }
   const source = fs.readFileSync(root + '/renderer/src/joystick/useGamepad.ts', 'utf8')
@@ -87,4 +87,18 @@ test('unmapped pads cannot enable control or displace the selected standard pad'
   assert.equal(b.state().name, 'pilot')
   b.state().setEnabled(false)
   assert.equal(b.sent.at(-1).x, 0)
+})
+
+test('STABILIZE joystick publishes four axes at 25 Hz and retires a silent board', () => {
+  const b = bench()
+  b.setLink({status:{connected:true,session:7},lastHeartbeatTs:Date.now(),armed:true,mode:0})
+  b.setPads([{...pad(),axes:[1,-1,-1,0]}])
+  b.step()
+  b.state().setEnabled(true)
+  for(let i=0;i<25;i++) b.step(40)
+  assert.equal(b.sent.length,25)
+  assert.deepEqual(b.sent[0],{session:7,x:1000,y:1000,z:500,r:-1000,buttons:0})
+  b.setLink({status:{connected:true,session:7},lastHeartbeatTs:Date.now()-4000})
+  b.step()
+  assert.equal(b.state().enabled,false)
 })

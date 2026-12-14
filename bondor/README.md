@@ -147,6 +147,14 @@ The full Jetson/GCS ↔ AUV contract Bondor speaks is documented in the firmware
 > when the firmware adds or renumbers a message, update it here too or Bondor will silently drop the
 > new one.
 
+### Pool controls and recordings
+
+Setup → Motors requests one active channel for ten seconds per click, or all active channels in order with a one-second neutral interval. The request refreshes at 4 Hz with a one-second expiry. Stop, blur, a hidden tab, disarm, rejection, missing acknowledgement, link loss or a changed session ends the sequence. A fresh original session gets a final zero request where permitted. Verify the RPM. The board can stay armed after a test. The next session never resumes automatically.
+
+Arm and mode indicators come from HEARTBEAT. Command acknowledgement only means the board received a command. Calibration outcomes use board messages. Payload channels provide no physical position feedback. A single parameter edit requests a separate read and displays the returned value. Verify the separate save outcome for persistence.
+
+Analyze → Record → Stop and save writes the sample CSV and available events. The 20 Hz sampler includes roll/pitch/yaw in degrees, rates in rad/s, positive-down depth, RPM and named values. On direct links with CTRL_CAP=1 it requests a temporary 10 Hz CTRL_TRACE from Hengla. Each distinct boardUs identifies one control snapshot. Rate targets and filtered rates use rad/s, attitude uses radians, depth uses metres. dshot1..8 are the controller demand codes before output permission, not measurements of electrical output. Unsupported, inactive or stale fields are blank. The stream expires automatically after a client disconnect. The radio bridge does not carry CTRL_TRACE.
+
 ### Joystick control
 
 Control accepts controllers with the browser standard gamepad mapping and four axes.

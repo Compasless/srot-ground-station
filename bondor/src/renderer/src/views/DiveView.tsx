@@ -238,14 +238,14 @@ export default function DiveView(): JSX.Element {
               </Alert>
             )}
             <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
-              <Button variant="contained" color={t.armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!t.armed)}>
+              <Button variant="contained" color={t.armed ? 'error' : 'success'} disabled={!connected || (!measurementsLive && !t.armed)} onClick={() => arm(!t.armed)}>
                 {t.armed ? 'Disarm' : 'Arm'}
               </Button>
               {QUICK_MODES.map((m) => (
                 <Button
                   key={m}
                   size="small"
-                  variant={t.mode === m ? 'contained' : 'outlined'}
+                  variant={measurementsLive && t.mode === m ? 'contained' : 'outlined'}
                   disabled={!connected}
                   onClick={() => setMode(m)}
                 >
@@ -256,7 +256,7 @@ export default function DiveView(): JSX.Element {
                 select
                 size="small"
                 label="Mode"
-                value={SELECTABLE_MODES.includes(t.mode) ? t.mode : ''}
+                value={measurementsLive && SELECTABLE_MODES.includes(t.mode) ? t.mode : ''}
                 disabled={!connected}
                 onChange={(e) => setMode(Number(e.target.value) as FlightMode)}
                 sx={{ minWidth: 140 }}
@@ -268,7 +268,7 @@ export default function DiveView(): JSX.Element {
                 ))}
               </TextField>
               <Box sx={{ flexGrow: 1 }} />
-              <Button variant="text" color="inherit" size="small" disabled={!connected} onClick={reboot}>
+              <Button variant="text" color="inherit" size="small" disabled={!measurementsLive || t.armed} onClick={() => { if (window.confirm('Reboot the controller?')) reboot() }}>
                 Reboot
               </Button>
             </Stack>

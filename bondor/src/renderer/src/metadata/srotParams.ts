@@ -92,9 +92,8 @@ const pid = (label: string, group = 'Attitude PID'): ParamMeta => ({
   label,
   group,
   min: 0,
-  max: 5,
-  step: 0.001,
-  decimals: 4
+  step: 0.000001,
+  decimals: 6
 })
 
 const META: Record<string, ParamMeta> = {

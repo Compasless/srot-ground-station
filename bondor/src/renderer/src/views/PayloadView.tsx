@@ -8,7 +8,6 @@ import {
   MenuItem,
   Slider,
   Stack,
-  Switch,
   TextField,
   Typography
 } from '@mui/material'
@@ -32,7 +31,6 @@ function Channel({ ch }: { ch: number }): JSX.Element {
   const connected = useTelemetry((s) => s.status.connected)
 
   const [us, setUs] = useState<number>(trim)
-  const [on, setOn] = useState(false)
   // Function starts hidden unless this channel already HAS one -- an assigned payload
   // should stay visible, an unassigned one should not take up the row.
   const [showFunc, setShowFunc] = useState<boolean>(!!func && func !== 0)
@@ -110,7 +108,7 @@ function Channel({ ch }: { ch: number }): JSX.Element {
           <Box>
             <Stack direction="row" justifyContent="space-between">
               <Typography variant="caption" color="text.secondary">
-                Test µs
+                Requested µs
               </Typography>
               <Typography variant="caption">{us}</Typography>
             </Stack>
@@ -131,15 +129,9 @@ function Channel({ ch }: { ch: number }): JSX.Element {
 
         {r === 2 && (
           <Stack direction="row" alignItems="center" spacing={1}>
-            <Switch
-              checked={on}
-              disabled={!connected}
-              onChange={(e) => {
-                setOn(e.target.checked)
-                sendServo(ch, e.target.checked ? max : min)
-              }}
-            />
-            <Typography variant="body2">{on ? `ON (${max}µs)` : `OFF (${min}µs)`}</Typography>
+            <Button disabled={!connected} onClick={() => sendServo(ch, min)}>Request off</Button>
+            <Button disabled={!connected} onClick={() => sendServo(ch, max)}>Request on</Button>
+            <Typography variant="caption">No position feedback</Typography>
           </Stack>
         )}
 
@@ -161,7 +153,7 @@ export default function PayloadView(): JSX.Element {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2, maxWidth: 720 }}>
         Configure each PCA9685 aux channel and test it live. <b>Role</b> is the authority — it
         decides what the board will actually drive: <b>Servo</b> channels get a µs slider,{' '}
-        <b>Switch</b> channels (MOSFET/relay) get an on/off toggle, and only a Switch channel can
+        <b>Switch</b> channels (MOSFET/relay) have on/off requests, and only a Switch channel can
         be fired by the companion. <b>Function</b> is the identity — what duburi_ws calls the
         channel when it reads the payload map off the board at bring-up. The two are independent:
         setting a Function does <b>not</b> make a channel fireable. All of these are saved params —
