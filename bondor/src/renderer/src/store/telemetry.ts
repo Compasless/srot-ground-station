@@ -108,12 +108,15 @@ let ackSequence = 0
 let connectionEpoch = 0
 const namedTimestamps = new Map<string, number>()
 const NAMED_STALE_MS = 3000
-// Pico snapshots EDT every TL_ESC_WINDOW_MS under both CTRL_TRACE settings.
-// Only this motor's named temperature refreshes it, never its counters.
+// Hengla sendEscReplyRate rotates per-output diagnostics. With CTRL_TRACE
+// off, ESC_TEMP arrived every 2.0 s (median), up to 3.1 s apart on 6b5b481.
+// ESC_PRES and ESC_WARN travel separately and retain normal freshness.
+const ESC_ROTATION = /^ESC_(?:ERPM|EDT|CRC|NONE|V|TEMP|STAT)[1-8]$/
+const ESC_ROTATION_STALE_MS = 7000
 const ESC_TEMP_NAME = /^ESC_TEMP[1-8]$/
 function namedLifetime(name: string): number {
   if (name === 'FRAME_ACT') return 15000
-  return ESC_TEMP_NAME.test(name) ? 3 * 1000 : NAMED_STALE_MS
+  return ESC_ROTATION.test(name) ? ESC_ROTATION_STALE_MS : NAMED_STALE_MS
 }
 const liveScalarFields = ['roll', 'pitch', 'yaw', 'rollspeed', 'pitchspeed', 'yawspeed',
   'depth', 'battVolt', 'battVolt2', 'battCurr'] as const

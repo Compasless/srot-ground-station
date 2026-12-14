@@ -252,8 +252,15 @@ reading. The LoRa bridge carries ESC_STATUS and omits the EDT temperatures.
 Pico collects EDT in one-second windows. With CTRL_TRACE off, Hengla
 processes 32 ESC diagnostic fields before temperatures. With it on, Hengla
 skips those counters. Both paths require valid EDT and available transmit
-space. Delivery can vary. Bondor expires each temperature after three seconds
-without its own valid report. Hover over the temperature to distinguish a
+space. On Hengla 6b5b481 with CTRL_TRACE off, each of M1 through M7
+reported temperature 29 or 30 times in 60 seconds. The median interval
+was 2.0 seconds and the longest was 3.1 seconds. ESC_ERPM1 arrived every
+second. Bondor keeps each rotating ESC_ERPM, ESC_EDT, ESC_CRC, ESC_NONE,
+ESC_V, ESC_TEMP and ESC_STAT value for seven seconds after its own report.
+An update to one field cannot refresh another. RPM validity, ESC_PRES,
+ESC_WARN and kill readings retain their three-second limit.
+
+Hover over the temperature to distinguish a
 missed update from a channel that has never reported in this connection.
 Inspector keeps the last interval and age for each received ESC_TEMP channel.
 

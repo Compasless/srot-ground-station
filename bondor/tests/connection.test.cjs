@@ -151,3 +151,32 @@ test('252 seconds of MAVLink replay: stalled display vs gaps before and after de
     assert.equal(gaps.filter(r=>r[keys.indexOf('traceMissingAfterDecode')]==='6').length,pass)
   }
 })
+
+test('MAVLink decoder and name handling preserve seven ESC_TEMP values in 48 ESC names', async t => {
+  const {links,messages,connection}=fixture(t)
+  const {useTelemetry:store}=fresh('renderer/src/store/telemetry.ts')
+  const {escTemperature}=fresh('renderer/src/store/escReadings.ts')
+  store.getState().setStatus(connection.getStatus())
+  const wire=new MavLinkProtocolV2(1,1)
+  const names=new Map([['ESC_PRES',127],['ESC_WARN',0]])
+  for(let i=1;i<=8;i++) {
+    for(const kind of ['ERPM','EDT','CRC','NONE']) names.set('ESC_'+kind+i,0)
+  }
+  for(let i=1;i<=7;i++) {
+    names.set('ESC_TEMP'+i,24+i)
+    names.set('ESC_STAT'+i,0)
+  }
+  const packets=[]
+  for(const [name,value] of names) {
+    const m=Object.assign(new common.NamedValueFloat(),{name,value,timeBootMs:1685085})
+    packets.push(wire.serialize(m,packets.length))
+  }
+  links[0].cb.onData(Buffer.concat(packets))
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(messages.length,48)
+  assert.deepEqual(messages.map(m=>m.fields.name),[...names.keys()])
+  for(const m of messages) store.getState().ingest(m)
+  const live=store.getState().named
+  for(let i=0;i<7;i++) assert.equal(escTemperature(live,i),(25+i)+' \u00b0C')
+  assert.equal(live.ESC_TEMP8,undefined)
+})
