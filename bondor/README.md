@@ -92,9 +92,17 @@ The Dive view warns when Hengla reports a behaviour revision below 20, the minim
 4. On **Dive**, confirm **Leak** reads dry. Check **PM1 (avionics)** and **PM2 (propulsion)**. Stop if readings are missing, stale or implausible.
 5. With the pressure sensor at the surface, choose **Setup** > **Sensors** > **Zero depth (baro)**. Check **Depth** on **Dive** is near zero.
 6. Secure the tethered vehicle in water. Keep people and the tether clear of the [thrusters](https://bluerobotics.com/learn/thruster-usage-guide/). Keep an operator at the kill switch. Select **Manual** on **Dive**. When clear, set the switch to **CLEAR**.
-7. In **Setup** > **Motors**, select a low test level and click **Arm**. Confirm **ARMED**. Test **M1** through **M7** one at a time. Check direction and RPM. Use **Stop** and wait for each to stop. Click **Disarm**.
+7. In **Setup** > **Motors**, choose a low positive test level. Click **Arm** and confirm **ARMED**. Test **M1** through **M7** one at a time. Check each jet against the [direction sheet](MOTOR_DIRECTIONS.md). Click **Stop** or let the 10 s test finish. Keep the sticks neutral and wait for the motor to stop. **The board stays armed.** When the override expires, normal mode control resumes. Check **ARMED** before the next motor. If it changed, stop and find out why. After the last motor, click **Disarm** and confirm **DISARMED**.
 8. With the hull tethered and submerged, confirm live depth and a clear test area. On **Dive**, select **Stabilize**, confirm the mode, then **Arm**. Check attitude. Select **Depth Hold** and verify the mode and depth.
 9. Click **Disarm** and confirm **DISARMED**. Set the kill switch to **CUT**. Click **Disconnect** and close Bondor before a Mongla mission.
+
+### When to stop
+
+If a fault appears, stop the test. Use **Disarm** and confirm **DISARMED**. Use the physical kill switch immediately for unexpected thrust or lost control. Recover the hull by tether. Isolate power before touching wiring.
+
+- **Depth missing.** Skip **Zero depth (baro)** and **Depth Hold**. Check the Bar30 connection and power. Wait for fresh depth on **Dive**, then zero at the surface. Do not dive if depth remains missing.
+- **Silent ESC.** A dash means no reading. A fresh zero at rest is valid. Check **Setup** > **Health** > **Missing RPM**. With the hull secured and disarmed, have the bench operator check ESC power and signal connections. Follow [ESC recovery](https://github.com/Compasless/srot-control-board/blob/6135a88/docs/FAILSAFES.md#L137-L147) after passthrough. Require fresh readings on all seven channels before the dive.
+- **Kill switch Unknown.** Keep propulsion power isolated. Check the Hall board, switch and telemetry. Verify **CUT** and **CLEAR** in **Setup** > **Health** before continuing. Battery voltage alone cannot confirm the switch.
 
 ### Quick test without hardware
 Run any MAVLink source that emits to `udp:127.0.0.1:14550`, e.g. pymavlink:
