@@ -45,8 +45,14 @@ export default function ModesView(): JSX.Element {
   const moveProgress = useTelemetry((s) => s.named.MV_PROG)
 
   const [type, setType] = useState<MoveType>(MoveType.FORWARD)
-  const [primary, setPrimary] = useState('3')
-  const [speed, setSpeed] = useState('0.5')
+  // A turn's degrees and deg/s must never become a duration and throttle.
+  const [drafts, setDrafts] = useState<Partial<Record<MoveType, { primary: string, speed: string }>>>({})
+  const turning = type === MoveType.TURN
+  const { primary, speed } = drafts[type] ?? { primary: '3', speed: turning ? '0' : '0.5' }
+  const setPrimary = (value: string): void => setDrafts({ ...drafts, [type]: { primary: value, speed } })
+  const setSpeed = (value: string): void => setDrafts({ ...drafts, [type]: { primary, speed: value } })
+  const rate = Number(speed)
+  const invalidRate = turning && (!speed.trim() || !(rate === 0 || (rate > 1 && rate <= 360)))
   const [aux, setAux] = useState('0')
   const [timeout, setTimeoutS] = useState('30')
   const [turnAbs, setTurnAbs] = useState(false)
@@ -65,12 +71,13 @@ export default function ModesView(): JSX.Element {
   const moveAcks = acks.filter((a) => a.command === MAV_CMD.SROT_MOVE).slice(-8).reverse()
 
   const fire = (): void => {
+    if (invalidRate) return
     const p = Number(primary) || 0
     const s = Number(speed) || 0
     let auxVal = Number(aux) || 0
     if (type === MoveType.TURN) auxVal = turnAbs ? 1 : 0
     if (measured) auxVal = distanceAxis
-    sendMove(type, p, type === MoveType.TURN && s > 1 ? s : def.speed ? s : 0, auxVal, Number(timeout) || 0)
+    sendMove(type, p, turning || def.speed ? s : 0, auxVal, Number(timeout) || 0)
   }
 
   return (
@@ -117,6 +124,8 @@ export default function ModesView(): JSX.Element {
               <>
                 <TextField
                   label="yaw rate deg/s (0 = default)"
+                  error={invalidRate}
+                  helperText={invalidRate ? 'Enter 0 for the default or a rate over 1 and up to 360 deg/s.' : undefined}
                   value={speed}
                   onChange={(e) => setSpeed(e.target.value)}
                 />
@@ -139,7 +148,7 @@ export default function ModesView(): JSX.Element {
               />
             )}
             <TextField label="timeout s (0 = default)" value={timeout} onChange={(e) => setTimeoutS(e.target.value)} />
-            <Button variant="contained" onClick={fire} disabled={!moveReady || (measured &&
+            <Button variant="contained" onClick={fire} disabled={!moveReady || invalidRate || (measured &&
               (!distanceReady || !validDistanceMove(Number(primary), Number(speed), distanceAxis, Number(timeout))))}>
               Send move
             </Button>
