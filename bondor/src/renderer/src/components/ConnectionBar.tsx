@@ -226,8 +226,8 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
                   ))}
                 </TextField>
                 <TextField select label="Baud" value={baud} onChange={(e) => setBaud(e.target.value)}
-                  helperText="Direct USB defaults to 1000000. Select 115200 for the LoRa bridge or older firmware.">
-                  {[String(DIRECT_USB_BAUD), '115200', '57600', '230400', '921600'].map((b) => (
+                  helperText="Use 115200 for SROT and the LoRa bridge. Select 1000000 only for firmware built for it.">
+                  {[String(DIRECT_USB_BAUD), '57600', '230400', '460800', '921600', '1000000'].map((b) => (
                     <MenuItem key={b} value={b}>
                       {b}
                     </MenuItem>
