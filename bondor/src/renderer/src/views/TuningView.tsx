@@ -11,7 +11,7 @@ import {
   Switch,
   Typography
 } from '@mui/material'
-import { useTelemetry } from '../store/telemetry'
+import { armBlockReason, rpmWarning, useLinkClock, useTelemetry } from '../store/telemetry'
 import { ParamGroups, ParamRow } from '../components/ParamControls'
 import LiveChart from '../components/LiveChart'
 import { FlightMode, FLIGHT_MODE_LABELS } from '../../../shared/protocol'
@@ -31,6 +31,9 @@ export default function TuningView(): JSX.Element {
   const mtuneEn = useTelemetry((s) => s.paramValues['MTUNE_EN'])
   const lastMsg = useTelemetry((s) => s.statusText[s.statusText.length - 1])
 
+  const now = useLinkClock()
+  const blocked = useTelemetry(s => !s.armed && armBlockReason(s, now))
+  const rpmNotice = useTelemetry(s => !s.armed && rpmWarning(s, now))
   const running = mode === FlightMode.AUTOTUNE || mode === FlightMode.MOTOR_TUNE
 
   return (
@@ -77,7 +80,9 @@ export default function TuningView(): JSX.Element {
               <Button variant="outlined" disabled={!live || !armed} onClick={() => setMode(FlightMode.AUTOTUNE)}>
                 Enter Autotune
               </Button>
-              <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>
+              {blocked && <Alert severity="warning">{blocked}</Alert>}
+              {rpmNotice && <Alert severity="warning">{rpmNotice}</Alert>}
+              <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected || !!blocked} onClick={() => arm(!armed)}>
                 {armed ? 'Disarm' : 'Arm'}
               </Button>
               <Button variant="text" disabled={!live} onClick={async () => {
@@ -113,7 +118,9 @@ export default function TuningView(): JSX.Element {
               <Button variant="outlined" disabled={!live || !armed || mtuneEn !== 1} onClick={() => setMode(FlightMode.MOTOR_TUNE)}>
                 Enter Motor Tune
               </Button>
-              <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>
+              {blocked && <Alert severity="warning">{blocked}</Alert>}
+              {rpmNotice && <Alert severity="warning">{rpmNotice}</Alert>}
+              <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected || !!blocked} onClick={() => arm(!armed)}>
                 {armed ? 'Disarm' : 'Arm'}
               </Button>
             </Stack>

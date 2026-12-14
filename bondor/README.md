@@ -158,6 +158,13 @@ The full Jetson/GCS ↔ AUV contract Bondor speaks is documented in the firmware
 
 Setup → Motors requests one active channel for ten seconds per click, or all active channels in order with a one-second neutral interval. The request refreshes at 4 Hz with a one-second expiry. Stop, blur, a hidden tab, disarm, rejection, missing acknowledgement, link loss or a changed session ends the sequence. A fresh original session gets a final zero request where permitted. Verify the RPM. The board can stay armed after a test. The next session never resumes automatically.
 
+Bondor blocks Arm on Dive, Motors and Tuning when there is no live heartbeat,
+the Hall switch is not CLEAR, the propulsion pack is unknown, the configured
+low-voltage or leak check trips, or the board reports unhealthy motor outputs.
+Missing RPM channels produce a separate warning beside Arm. The board can
+still reject a request through its own pre-arm checks. Disarm stays available.
+The LoRa bridge omits Hall evidence, so use direct USB or UDP for this check.
+
 Arm and mode indicators come from HEARTBEAT. Command acknowledgement only means the board received a command. Calibration outcomes use board messages. Payload channels provide no physical position feedback. A single parameter edit requests a separate read and displays the returned value. Verify the separate save outcome for persistence.
 
 Analyze → Record → Stop and save writes the sample CSV and available events. The 20 Hz sampler includes roll/pitch/yaw in degrees, rates in rad/s, positive-down depth, RPM and named values.

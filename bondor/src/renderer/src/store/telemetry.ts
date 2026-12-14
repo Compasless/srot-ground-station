@@ -403,6 +403,30 @@ export function poolHealth(s: TelemetryState, now = Date.now()) {
   }
 }
 
+// Ground-station interlock for the direct pre-water link. This is not
+// a pre-arm result. Hengla remains authoritative for the full checks.
+export function armBlockReason(s: TelemetryState, now = Date.now()): string | undefined {
+  if (!boardFresh(s, now)) return 'Arm blocked - waiting for a live heartbeat'
+  const h = poolHealth(s, now)
+  const reasons: string[] = []
+  if (h.hall !== 'CLEAR') reasons.push('kill switch ' + h.hall)
+  if (h.pack === 'Unknown') reasons.push('propulsion pack unknown')
+  else if (s.paramValues.FS_BAT_ENABLE > 0 && s.battVolt2 < s.paramValues.FS_BAT_VOLTAGE)
+    reasons.push('propulsion battery low')
+  if (h.outputs === 'Unhealthy') reasons.push('motor outputs unhealthy')
+  if (s.paramValues.LEAK_EN > 0 && s.named.LEAK === 1) reasons.push('leak detected')
+  if (reasons.length && isLoRa(s)) reasons.push('verify on the direct link')
+  return reasons.length ? 'Arm blocked - ' + reasons.join(', ') : undefined
+}
+
+// RPM validity is diagnostic. The board separately reports output health.
+export function rpmWarning(s: TelemetryState, now = Date.now()): string | undefined {
+  if (s.paramValues.DSHOT_BIDIR === 0 || !boardFresh(s, now)) return undefined
+  const { missing } = poolHealth(s, now)
+  if (missing === 'None') return undefined
+  return missing === 'Unknown' ? 'RPM telemetry unknown' : 'Missing RPM - ' + missing
+}
+
 let actionId = 0
 let lastBootMs = 0
 
@@ -419,6 +443,13 @@ function modeConfirmation(mode: number): string {
 function boardAction(command: number, params: number[] = []): void {
   const s = useTelemetry.getState()
   const disarm = command === MAV_CMD.COMPONENT_ARM_DISARM && params[0] === 0
+  if (command === MAV_CMD.COMPONENT_ARM_DISARM && !disarm) {
+    const blocked = armBlockReason(s)
+    if (blocked) {
+      useTelemetry.setState({ feedback: blocked })
+      return
+    }
+  }
   const disarmedOnly = [241, 246, 42424, 42429].includes(command)
   if (!s.status.connected || (!disarm && !boardFresh(s)) || (disarmedOnly && s.armed)) {
     useTelemetry.setState({ feedback: disarmedOnly ? 'Requires a fresh disarmed heartbeat' : 'Waiting for board link' })
