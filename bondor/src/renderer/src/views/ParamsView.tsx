@@ -50,6 +50,7 @@ export default function ParamsView(): JSX.Element {
   const saveParams = useTelemetry((s) => s.saveParams)
   const writeParams = useTelemetry((s) => s.writeParams)
   const reboot = useTelemetry((s) => s.reboot)
+  const armed = useTelemetry((s) => s.armed)
   const connected = useTelemetry((s) => s.status.connected)
   const [search, setSearch] = useState('')
 
@@ -163,7 +164,7 @@ export default function ParamsView(): JSX.Element {
         >
           Import
         </Button>
-        <Button variant="text" color="inherit" disabled={!connected} onClick={reboot}>
+        <Button variant="text" color="inherit" disabled={!connected || armed} onClick={() => { if (window.confirm('Reboot the controller?')) reboot() }}>
           Reboot
         </Button>
         <Box sx={{ flexGrow: 1 }} />

@@ -666,7 +666,7 @@ test('recording retains board trace targets, raw commands, rates, and blanks sta
   store.getState().startRecording()
   ingest('DEBUG_FLOAT_ARRAY',{arrayId:21315,name:'CTRL_TRACE',timeUsec:100000,data:
     [1100,1200,1250,1300,1400,1500,1600,0,0.2,-0.1,0.3,1.2,127,1,0.4,0.2,0.3,0,0,0,1.1]})
-  t.mock.timers.tick(650)
+  for(let n=0;n<13;++n) t.mock.timers.tick(50)
   store.getState().stopRecording()
   const rows=store.getState().recordingCsv().trimEnd().split('\n').map(r=>r.split(','))
   const get=(n,k)=>rows[n][rows[0].indexOf(k)]

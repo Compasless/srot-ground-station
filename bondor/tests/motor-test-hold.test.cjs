@@ -36,7 +36,7 @@ test('one click sends exactly 40 nonzero refreshes and one neutral, then ends', 
   const sent=[]
   const ctl=motorTestHold(()=>({session:1,ready:true}),(...args)=>sent.push([Date.now(),...args]))
   ctl.start(1,15)
-  t.mock.timers.tick(15000)
+  for(let n=0;n<60;++n){t.mock.timers.tick(250);ctl.accept()}
   assert.deepEqual(sent,Array.from({length:41},(_,i)=>[10000+250*i,1,i===40?0:15,1]))
 })
 
@@ -45,7 +45,8 @@ test('sequence has a neutral interval, cancels on rejection and never resumes on
   const sent=[]
   const ctl=motorTestHold(()=>({session:7,ready:true}),(...a)=>sent.push(a))
   ctl.start([1,2,3],-10)
-  t.mock.timers.tick(10999)
+  for(let n=0;n<43;++n){t.mock.timers.tick(250);ctl.accept()}
+  t.mock.timers.tick(249)
   assert.deepEqual(sent.at(-1),[1,0,7])
   t.mock.timers.tick(1)
   assert.deepEqual(sent.at(-1),[2,-10,7])

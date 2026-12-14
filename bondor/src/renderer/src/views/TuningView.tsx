@@ -66,17 +66,20 @@ export default function TuningView(): JSX.Element {
               <Chip size="small" variant="outlined" label={FLIGHT_MODE_LABELS[mode] ?? mode} />
             </Stack>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-              Relay auto-tune of the rate → angle → depth PIDs. Enter the mode, then arm. A tumble /
+              Relay auto-tune of the rate → angle → depth PIDs. Select only from an armed pilot mode. Selection starts the tune. A tumble /
               spin-out / depth-runaway aborts and disarms automatically.
             </Typography>
             <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
-              <Button variant="outlined" disabled={!connected} onClick={() => setMode(FlightMode.AUTOTUNE)}>
+              <Button variant="outlined" disabled={!connected || !armed} onClick={() => setMode(FlightMode.AUTOTUNE)}>
                 Enter Autotune
               </Button>
               <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>
                 {armed ? 'Disarm' : 'Arm'}
               </Button>
-              <Button variant="text" disabled={!connected} onClick={() => void saveParams()}>
+              <Button variant="text" disabled={!connected} onClick={async () => {
+                const result = await saveParams()
+                useTelemetry.setState({ feedback: `Gain save · ${result.state}` })
+              }}>
                 Save gains
               </Button>
             </Stack>
@@ -103,7 +106,7 @@ export default function TuningView(): JSX.Element {
                 }
                 label="Enable"
               />
-              <Button variant="outlined" disabled={!connected || mtuneEn !== 1} onClick={() => setMode(FlightMode.MOTOR_TUNE)}>
+              <Button variant="outlined" disabled={!connected || !armed || mtuneEn !== 1} onClick={() => setMode(FlightMode.MOTOR_TUNE)}>
                 Enter Motor Tune
               </Button>
               <Button variant="contained" color={armed ? 'error' : 'success'} disabled={!connected} onClick={() => arm(!armed)}>

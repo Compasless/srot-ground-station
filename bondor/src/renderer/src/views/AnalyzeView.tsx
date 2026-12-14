@@ -146,15 +146,15 @@ export default function AnalyzeView(): JSX.Element {
               Black box
             </Typography>
             {recording ? (
-              <Button variant="contained" color="error" startIcon={<StopIcon />} onClick={stopRec}>
-                Stop
+              <Button variant="contained" color="error" startIcon={<StopIcon />} onClick={() => { stopRec(); exportCsv() }}>
+                Stop and save
               </Button>
             ) : (
               <Button variant="contained" startIcon={<FiberManualRecordIcon />} onClick={startRec}>
                 Record
               </Button>
             )}
-            <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!count} onClick={exportCsv}>
+            <Button variant="outlined" startIcon={<DownloadIcon />} disabled={!count || recording} onClick={exportCsv}>
               Export CSV
             </Button>
             <Button variant="text" color="inherit" startIcon={<DeleteIcon />} disabled={!count || recording} onClick={clear}>
@@ -169,7 +169,9 @@ export default function AnalyzeView(): JSX.Element {
             />
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            Records all fixed signals + named values at 20 Hz to a CSV you can open in any tool.
+            CSV at 20 Hz. {named.CTRL_CAP === 1
+              ? 'Board trace supported. Check boardUs for each new 10 Hz sample.'
+              : 'No controller trace advertised. Setpoint and DShot fields may be empty.'}
           </Typography>
         </CardContent>
       </Card>
