@@ -234,11 +234,11 @@ const META: Record<string, ParamMeta> = {
   // Motors & frame
   FRAME_CLASS: {
     label: 'Thruster frame', group: 'Motors & Frame',
-    help: 'Takes effect after reboot. Mongla uses the owner-numbered stern-pusher layout and requires paired Hengla/Pico protocol 3 firmware.',
+    help: 'Takes effect after reboot. Arati uses the owner-numbered stern-pusher layout and requires paired Hengla/Pico protocol 3 firmware.',
     options: [
-      { value: 0, label: 'Legacy vectored 8' }, { value: 1, label: 'Mongla 5' },
-      { value: 2, label: 'Vectored 8 geometry' }, { value: 3, label: 'Mongla 7 historical order' },
-      { value: 4, label: 'Mongla · owner numbering' }
+      { value: 0, label: 'Legacy vectored 8' }, { value: 1, label: 'Arati 5' },
+      { value: 2, label: 'Vectored 8 geometry' }, { value: 3, label: 'Arati 7 historical order' },
+      { value: 4, label: 'Arati · owner numbering' }
     ]
   },
   ALLOC_PRIO: {
@@ -292,7 +292,7 @@ const META: Record<string, ParamMeta> = {
     group: 'Motors & Frame',
     options: BOOL,
     help:
-      'Flips all six control demands. Set 0 for the Mongla canonical body axes. ' +
+      'Flips all six control demands. Set 0 for the Arati canonical body axes. ' +
       'Qualify individual MOT_n_DIRECTION values with physical thrust checks.'
   },
 

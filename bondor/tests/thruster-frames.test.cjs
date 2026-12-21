@@ -18,7 +18,7 @@ test('active frame selects the owner order and removes inactive outputs', () => 
   assert.equal(thrusterRoles(3).length, 7)
   assert.equal(thrusterRoles(0).length, 8)
   const meta = fresh('renderer/src/metadata/srotParams.ts').getParamMeta('FRAME_CLASS')
-  assert.equal(meta.options.find(row => row.value === 4).label, 'Mongla · owner numbering')
+  assert.equal(meta.options.find(row => row.value === 4).label, 'Arati · owner numbering')
 })
 
 test('Motors tab follows the active frame during a pending parameter change', () => {
@@ -47,7 +47,7 @@ test('Motors tab follows the active frame during a pending parameter change', ()
     return require(name)
   } })
   const render = () => renderToStaticMarkup(React.createElement(module.exports.MotorsTab))
-  assert.match(render(), /Mongla active/)
+  assert.match(render(), /Arati active/)
   assert.match(render(), /Run all/)
   assert.match(render(), />Stop</)
   assert.match(render(), /31 °C/)

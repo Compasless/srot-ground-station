@@ -36,7 +36,7 @@ test('active frame survives the five-second LoRa cadence and expires or clears o
   store.getState().setStatus({ connected: true, kind: 'udp', session: 2 })
   assert.equal(store.getState().named.FRAME_ACT, undefined)
 })
-test('Mongla disarmed capture shows seven valid zero RPMs even without signed ESC_STATUS', t => {
+test('Arati disarmed capture shows seven valid zero RPMs even without signed ESC_STATUS', t => {
   const { store } = fixture(t)
   const ingest = (name, fields) => store.getState().ingest(message(name, fields))
   ingest('NAMED_VALUE_FLOAT', { name: 'FRAME_ACT', value: 4 })
