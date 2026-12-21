@@ -1,8 +1,8 @@
-# Mongla motor direction sheet
+# Arati motor direction sheet
 
 **SROT · Frame 4 · Firmware `6135a88` · Bondor `c582c835`**
 
-Use this sheet only when **Setup > Motors** says **Mongla active**. M8 is disabled. Face the bow to name right (starboard) and left (port). Read turns from above. Roll right means starboard down. Pitch up means bow up. [Frame axes](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/frames.h#L19-L27) · [Active frame](https://github.com/Compasless/srot-ground-station/blob/c582c835/bondor/src/renderer/src/views/SetupView.tsx#L181-L185)
+Use this sheet only when **Setup > Motors** says **Arati active**. M8 is disabled. Face the bow to name right (starboard) and left (port). Read turns from above. Roll right means starboard down. Pitch up means bow up. [Frame axes](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/frames.h#L19-L27) · [Active frame](https://github.com/Compasless/srot-ground-station/blob/c582c835/bondor/src/renderer/src/views/SetupView.tsx#L181-L185)
 
 ## 1. Positive single-motor test
 
@@ -35,7 +35,7 @@ M2 and M3 also have a small left-roll moment. M6 and M7 have a small bow-down mo
 
 **\* Small corrections.** At full sway the allocator adds M6 −0.00912 and M7 +0.00913. At full pitch it adds M6 −0.00538 and M7 −0.00536. At half demand both pairs fall below the 0.005 neutral threshold. At full demand the resulting electrical signs are `0++00+-` for sway and `-00-0++` for pitch. Actual shaft motion at small commands is UNKNOWN. The smaller M1/M4 roll corrections remain below threshold. These calculations assume unit battery scale, `ALLOC_PRIO=0`, `MOT_SPIN_ARM=0`, `THR_TRIM_EN=0` and `RPM_LOOP=0`. Compiled the firmware mixer and allocator on the host at 10%, 50% and 100%. No motors ran.
 
-[Axis mapping](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/mixer.cpp#L132-L162) · [Yaw sign](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/frames.h#L224-L231) · [Allocation](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/allocator.cpp#L311-L389) · [Neutral and DShot](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/mixer.cpp#L252-L297) · [Trim](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/mixer.cpp#L317-L331) · [RPM path](https://github.com/Compasless/srot-control-board/blob/6135a88/src/tasks/task_dshot_rmt.cpp#L245-L257) · [Firmware tests](https://github.com/Compasless/srot-control-board/blob/6135a88/test/host/fixtures/mongla.cpp#L79-L98)
+[Axis mapping](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/mixer.cpp#L132-L162) · [Yaw sign](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/frames.h#L224-L231) · [Allocation](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/allocator.cpp#L311-L389) · [Neutral and DShot](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/mixer.cpp#L252-L297) · [Trim](https://github.com/Compasless/srot-control-board/blob/6135a88/src/control/mixer.cpp#L317-L331) · [RPM path](https://github.com/Compasless/srot-control-board/blob/6135a88/src/tasks/task_dshot_rmt.cpp#L245-L257) · [Firmware tests](https://github.com/Compasless/srot-control-board/blob/6135a88/test/host/fixtures/arati.cpp#L79-L98)
 
 ## 3. Correct one wrong jet
 

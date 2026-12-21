@@ -7,7 +7,7 @@
 // Bondor identifies as a GCS.
 export const GCS_SYSTEM_ID = 255
 export const GCS_COMPONENT_ID = 190
-// Mongla identifies as the onboard computer. Hengla revision 19 watches this
+// Arati identifies as the onboard computer. Hengla revision 19 watches this
 // identity for AUTO and companion-owned pilot control while Bondor stays independent.
 export const COMPANION_COMPONENT_ID = 191
 // FS_GCS_* wildcard. The firmware's matchesCompanion() treats a 0 field as "any", so
@@ -83,8 +83,8 @@ export enum MoveType {
   DIST = 10
 }
 
-// The firmware behavior revision Mongla requires before arming.
-// Keep this in sync with mongla_control/fc/srot_protocol.py.
+// The firmware behavior revision Arati requires before arming.
+// Keep this in sync with arati_control/fc/srot_protocol.py.
 export const FW_BEHAVIOUR_REV_REQUIRED = 20
 
 // MAVLink command IDs Bondor sends.

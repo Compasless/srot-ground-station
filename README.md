@@ -23,7 +23,7 @@ Part of the **SROT** control-board suite:
 | [srot-esc-flasher](https://github.com/Compasless/srot-esc-flasher) | BLHeli 4-way bench programming interface |
 | [srot-esc-firmware](https://github.com/Compasless/srot-esc-firmware) | ESC firmware source and supported hardware targets |
 | [srot-esc-configurator](https://github.com/Compasless/srot-esc-configurator) | Browser ESC configuration/programming UI |
-| [mongla_ws](https://github.com/fh1m/mongla_ws) | Independent ROS 2 companion, missions and perception |
+| [arati_ws](https://github.com/Compasless/arati_ws) | Independent ROS 2 companion, missions and perception |
 
 ---
 
