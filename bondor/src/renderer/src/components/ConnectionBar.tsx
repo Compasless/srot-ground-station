@@ -75,7 +75,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
   // synchronous and IPC is not, so this cannot be done there.
   //
   // Restores the FIELDS ONLY -- it deliberately does not auto-connect. Bondor and
-  // Mongla take turns on one UDP port, and an unattended reconnect at launch is
+  // Arati take turns on one UDP port, and an unattended reconnect at launch is
   // exactly how you end up silently starving a running mission (see the PORT
   // CONFLICT warning).
   useEffect(() => {
@@ -235,7 +235,7 @@ export default function ConnectionBar({ title }: { title: string }): JSX.Element
                 <TextField label="Port" value={tcpPort} onChange={(e) => setTcpPort(e.target.value)} />
               </>
             )}
-            <Typography variant="body2">Disconnect and close Bondor before starting a Mongla mission.</Typography>
+            <Typography variant="body2">Disconnect and close Bondor before starting a Arati mission.</Typography>
             {kind === 'serial' && (
               <>
                 <TextField

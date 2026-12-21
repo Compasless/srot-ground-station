@@ -7,9 +7,9 @@ autotune, LoRa black-box telemetry). Clean Material Design 3 UI (light-purple, d
 It is an **Electron desktop app** (native TCP, UDP and serial, no bridge) with a React + MUI UI. The same
 UI is written to be web-buildable later behind a transport shim.
 
-## Mongla drive configuration
+## Arati drive configuration
 
-The owner-numbered Mongla frame uses `FRAME_CLASS=4` with paired Hengla revision 20
+The owner-numbered Arati frame uses `FRAME_CLASS=4` with paired Hengla revision 20
 and Pico protocol 3. Setup and Dive label M1 bow depth CCW, M2 bow sway CW,
 M3 stern sway CCW, M4 stern depth CW, M5 stern axial CCW, M6 starboard roll CCW
 and M7 port roll CW. M8 is disabled by firmware and omitted for the active frame.
@@ -23,7 +23,7 @@ on short windows, keeping wrapped motor labels and controls accessible.
 ## Timed water-test missions
 
 Use **Modes** for one forward, back, strafe, yaw, depth or wait command.
-For a sequence, load the same version 1 JSON supported by Mongla in
+For a sequence, load the same version 1 JSON supported by Arati in
 **Mission**. Arm in Manual, Stabilize, or Depth Hold and select **Run mission**.
 Each step waits for its matching terminal ACK. Completion, cancellation or a
 failed step attempts disarm and checks the next heartbeat for confirmation.
@@ -70,7 +70,7 @@ npm run build      # production bundle
 ```
 
 ## Connect
-The Dive view warns when Hengla reports a behaviour revision below 20, the minimum required by Mongla.
+The Dive view warns when Hengla reports a behaviour revision below 20, the minimum required by Arati.
 
 - **TCP** is first on a fresh install. Use **Host** `10.42.0.2` and **Port** `5760` for Kutum.
   Each client gets a separate stream. Bondor remembers the last transport and TCP endpoint.
@@ -78,7 +78,7 @@ The Dive view warns when Hengla reports a behaviour revision below 20, the minim
   Three seconds without a valid board heartbeat closes the socket. Retries back off from
   0.5 to 5 seconds. **Disconnect** cancels retries. A new session reloads parameters and
   starts with stick sending and motor tests off. A lost link cannot guarantee delivery of a stop.
-- **USB (serial)**: pick the ESP32's COM port (115200 by default, also for the LoRa bridge). If a previous connection saved 1000000, select 115200 for the current Mongla firmware. Opens with DTR/RTS de-asserted so
+- **USB (serial)**: pick the ESP32's COM port (115200 by default, also for the LoRa bridge). If a previous connection saved 1000000, select 115200 for the current Arati firmware. Opens with DTR/RTS de-asserted so
   it won't reset the board. Also the port used by the LoRa ground-station bridge.
 - **Direct UDP**: bind a local port (14550) and either auto-learn the vehicle from incoming packets
   or set an explicit host:port (e.g. the Pi/BlueOS router).
@@ -86,7 +86,7 @@ The Dive view warns when Hengla reports a behaviour revision below 20, the minim
 
 ## Pool check
 
-Use Bondor for pre-water and tethered checks only. Keep Mongla missions stopped.
+Use Bondor for pre-water and tethered checks only. Keep Arati missions stopped.
 Put one person at the physical kill switch. Start with the switch at **CUT**.
 
 1. Click **Connect** → **TCP**. Check **Host** `10.42.0.2` and **Port** `5760`. Click **Connect**. Wait for **Link OK** and **DISARMED**.
@@ -98,7 +98,7 @@ Put one person at the physical kill switch. Start with the switch at **CUT**.
 7. Open **Setup** → **Motors**. Choose a low positive test level. Click **Arm**. Wait for **ARMED**. Click **M1** once. Check its RPM and jet against the [direction sheet](MOTOR_DIRECTIONS.md). Click **Stop** or let the 10-second request end.
 8. **The board stays ARMED after a motor test.** The normal mode takes over when the override expires. Keep sticks neutral. Click **Disarm** and confirm **DISARMED** and stopped motors. Repeat steps 7–8 for **M2** through **M7**, one at a time. Stop on any unexpected result.
 9. With the hull tethered and submerged, confirm live depth and a clear test area. On **Dive**, select **Stabilize** and confirm it. For pilot input, centre the sticks and turn on **Control** (the same switch as **Joystick** → **Send to vehicle**). Changing tabs leaves sending on. Click **Arm**, confirm **ARMED** and check attitude. Select **Depth Hold** and verify the mode and depth.
-10. Centre the sticks. Click **Disarm** and confirm **DISARMED**. Set the switch to **CUT**. Turn **Control** off. Click **Disconnect**, confirm **Offline** and **close Bondor before starting any Mongla mission**.
+10. Centre the sticks. Click **Disarm** and confirm **DISARMED**. Set the switch to **CUT**. Turn **Control** off. Click **Disconnect**, confirm **Offline** and **close Bondor before starting any Arati mission**.
 
 ### When to stop
 

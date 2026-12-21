@@ -177,7 +177,7 @@ export default function DiveView(): JSX.Element {
                 />
                 <Tile reserveCaption label="Leak" value={leak ? (leak.value ? 'LEAK' : 'dry') : '—'}
                   sub={heldLabel(leak, isCurrent(leak))} warn={!!leak?.value} />
-                {/* Warn when the reported firmware is below Mongla's arming floor. */}
+                {/* Warn when the reported firmware is below Arati's arming floor. */}
                 <Tile
                   label="Firmware"
                   value={t.fwBehaviourRev < 0 ? '—' : `rev ${t.fwBehaviourRev}`}
@@ -185,8 +185,8 @@ export default function DiveView(): JSX.Element {
                     t.fwBehaviourRev < 0
                       ? 'no reply'
                       : t.fwBehaviourRev < FW_BEHAVIOUR_REV_REQUIRED
-                        ? `Mongla requires rev ${FW_BEHAVIOUR_REV_REQUIRED}`
-                        : 'meets Mongla minimum'
+                        ? `Arati requires rev ${FW_BEHAVIOUR_REV_REQUIRED}`
+                        : 'meets Arati minimum'
                   }
                   warn={t.fwBehaviourRev >= 0 && t.fwBehaviourRev < FW_BEHAVIOUR_REV_REQUIRED}
                 />

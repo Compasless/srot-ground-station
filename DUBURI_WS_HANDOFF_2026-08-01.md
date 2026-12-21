@@ -1,6 +1,6 @@
 # Handoff to the Bondor agent — 2026-08-01
 
-**From:** the `duburi_ws` (Mongla) companion side.
+**From:** the `duburi_ws` (Arati) companion side.
 **Against:** `srot-ground-station` @ `83b96fe` · board `e2b43fe` · **`SROT_FW_BEHAVIOUR_REV 2`**.
 
 **Nothing here asks you to change code.** Bondor is not in the control path and that is
