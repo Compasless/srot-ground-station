@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Bondor — SROT ground control & configuration app",
   "author": "SROT",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

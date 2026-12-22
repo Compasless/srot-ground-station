@@ -1,0 +1,11 @@
+SROT ground station (Bondor and the LoRa bridge)
+Copyright 2026 Rakibul Islam and Muhammad Fahim Faisal (Compasless)
+
+Part of the SROT suite by Compasless: https://github.com/Compasless
+
+Bundled third-party code keeps its own licence:
+
+  lib/mavlink           Generated MAVLink C headers; mavlink_sha256.h is BSD,
+                        Copyright (c) 1995-2001 Kungliga Tekniska Högskolan
+
+Packages installed by npm and PlatformIO keep their own licences.
