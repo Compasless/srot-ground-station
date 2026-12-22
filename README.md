@@ -153,3 +153,11 @@ revision 19 it removes that workaround prompt. A previously saved wildcard stays
 visible with the restoration action because it still weakens autonomous
 companion-loss detection. Install the paired Hengla/Pico update before relying
 on revision-19 behavior. Physical mode and recovery checks remain pending.
+
+## Licence
+
+[Apache License 2.0](LICENSE). Copyright 2026 Rakibul Islam and Muhammad Fahim Faisal (Compasless).
+
+Use it, change it, sell what you build with it. Keep the copyright and [NOTICE](NOTICE), and say what you changed. The licence doesn't cover the Compasless, SROT, Hengla or Bondor names, beyond saying where the code came from.
+
+It comes with no warranty. This code moves real thrusters: what you build with it, and what that does, is your responsibility and not ours.
