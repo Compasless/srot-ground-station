@@ -7,6 +7,7 @@
 //  fields } objects so the renderer needs no MAVLink codec.
 // =============================================================================
 
+import { PackedNames, TUNNEL } from './packedNames'
 import { Writable } from 'node:stream'
 import {
   MavLinkPacketSplitter,
@@ -61,6 +62,9 @@ export class MavlinkConnection {
   private splitter: MavLinkPacketSplitter | null = null
   private parser: MavLinkPacketParser | null = null
   private hbTimer: NodeJS.Timeout | null = null
+  // Kept across a reconnect: the epoch tells a rebooted board from the same one.
+  private packed = new PackedNames(() => this.sendCommandLong({
+    command: 511 /* SET_MESSAGE_INTERVAL */, params: [TUNNEL, 1e6], session: this.session }))
   private onMessage: MessageCb
   private onStatus: StatusCb
   private status: ConnectionStatus = { connected: false }
@@ -217,6 +221,17 @@ export class MavlinkConnection {
       // broadcast form and cannot prove ownership; nonzero foreign targets are refused.
       if (Number(fields.targetSystem) && Number(fields.targetSystem) !== GCS_SYSTEM_ID) return
       if (Number(fields.targetComponent) && Number(fields.targetComponent) !== GCS_COMPONENT_ID) return
+    }
+    if (clazz.MSG_ID === TUNNEL) {
+      for (const value of this.packed.read(Number(fields.payloadType), fields.payload as number[],
+        Number(fields.payloadLength), Date.now())) {
+        this.onMessage({
+          id: 251, name: 'NAMED_VALUE_FLOAT', fields: { ...value }, ts: Date.now(),
+          wireSeq: packet.header.seq, sourceSystem: packet.header.sysid,
+          sourceComponent: packet.header.compid, session: this.session
+        })
+      }
+      return
     }
     // Count before IPC so a recorder gap can be compared with what the
     // decoder actually observed, independently of renderer scheduling.
