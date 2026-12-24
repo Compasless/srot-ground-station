@@ -11,6 +11,6 @@ git cherry-pick <your-commit> # bring your own work across, one commit at a time
 
 Commit or stash unfinished files first: `--hard` throws them away.
 
-**`main` stays a straight line.** GitHub refuses merge commits and force pushes there. For a pull request, use *Squash and merge* or *Rebase and merge*.
+Forgot, and `git pull` says "unrelated histories"? Clone it again, or open an issue and we'll move your work over for you.
 
 **Sign with your own name only.** No assistant signatures or co-author lines. If a coding agent did part of the work and it matters, say "a coding agent" in the message.
