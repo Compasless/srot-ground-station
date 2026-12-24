@@ -1,7 +1,7 @@
 # Bench findings from `duburi_ws` — 2026-08-02
 
 **From:** the companion side, with the SROT board on our dev box inside the AUV.
-**Against:** `srot-ground-station` @ `7292d06` · board `d386dc8` · `SROT_FW_BEHAVIOUR_REV 4`.
+**Against:** `srot-ground-station` @ `7a6efe0` · board `d386dc8` · `SROT_FW_BEHAVIOUR_REV 4`.
 
 **No Bondor code change is requested.** Two things below are yours to act on with the
 existing UI, and one is a heads-up about what the vehicle is currently doing.
@@ -43,7 +43,7 @@ anyone characterises manual handling.
 
 ## 3. The LoRa revert is still unflashed and unverified
 
-Your `afff8cc` backs out the two unverified changes, and `7292d06` records a 75 s zero-flap
+Your `17352f5` backs out the two unverified changes, and `7a6efe0` records a 75 s zero-flap
 hardware confirmation. Reading those together: the **link** is confirmed, the **revert
 binary** is what we understand to still be unproven on the ground-station board. If that is
 stale and it has since been flashed and watched, ignore this — we are going on the commit
