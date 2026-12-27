@@ -6,6 +6,7 @@
 import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { MavlinkConnection } from './mavlink/connection'
+import { WireLog } from './mavlink/wireLog'
 import { bindWindowLifetime } from './lifetime'
 import { listSerialPorts } from './mavlink/serialLink'
 import { readSettings, writeSettings, type BondorSettings } from './settings'
@@ -47,7 +48,8 @@ const sendToRenderer = (channel: string, payload: unknown): void => {
 }
 const conn = new MavlinkConnection(
   (msg) => sendToRenderer(IPC.EVT_MESSAGE, msg),
-  (status) => sendToRenderer(IPC.EVT_STATUS, status)
+  (status) => sendToRenderer(IPC.EVT_STATUS, status),
+  () => new WireLog(join(app.getPath('documents'), 'Bondor'))
 )
 
 ipcMain.handle(IPC.CONNECT, (_e, opts: ConnectOptions) => conn.connect(opts))
@@ -84,7 +86,7 @@ function createWindow(): void {
   mainWindow.on('ready-to-show', () => mainWindow?.show())
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    if (/^https?:\/\//.test(details.url)) shell.openExternal(details.url)
     return { action: 'deny' }
   })
 

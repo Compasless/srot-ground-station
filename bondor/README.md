@@ -186,6 +186,8 @@ The full Jetson/GCS ↔ AUV contract Bondor speaks is documented in the firmware
 
 ### Pool controls and recordings
 
+Every connection is recorded by itself, from the first frame to the disconnect: the raw wire, both ways, in `Documents/Bondor/bondor_<date>_<time>.tlog`. It is written frame by frame outside the window, so a reload, a crash or a quit loses nothing. Any MAVLink tool opens it (`mavlogdump.py FILE`). The newest 2 GB are kept.
+
 Setup → Motors requests one active channel for ten seconds per click, or all active channels in order with a one-second neutral interval. The request refreshes at 4 Hz with a one-second expiry. Stop, blur, a hidden tab, disarm, rejection, missing acknowledgement, link loss or a changed session ends the sequence. A fresh original session gets a final zero request where permitted. Verify the RPM. The board can stay armed after a test. The next session never resumes automatically.
 
 Bondor blocks Arm on Dive, Motors and Tuning when there is no live heartbeat,

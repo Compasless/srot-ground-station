@@ -81,6 +81,8 @@ export default function AnalyzeView(): JSX.Element {
   // switching tabs unmounted the recorder and destroyed the flight you were capturing.
   const traceSetting = useTelemetry((s) => s.paramValues.CTRL_TRACE)
   const recording = useTelemetry((s) => s.recording)
+  const wire = useTelemetry((s) => s.status.recording)
+  const wireError = useTelemetry((s) => s.status.recordingError)
   const count = useTelemetry((s) => s.recCount)
   const startRec = useTelemetry((s) => s.startRecording)
   const stopRec = useTelemetry((s) => s.stopRecording)
@@ -142,6 +144,9 @@ export default function AnalyzeView(): JSX.Element {
               label={`${count} samples${recording ? ' · REC' : ''}`}
             />
           </Stack>
+          <Typography variant="caption" color={wireError ? 'error' : 'text.secondary'} sx={{ mt: 1, display: 'block', overflowWrap: 'anywhere' }}>
+            {wireError ? `The wire is ${wireError}` : wire ? `The whole wire is recorded by itself, whatever this window does: ${wire}` : 'The whole wire is recorded by itself from the first frame on.'}
+          </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
             {traceCapable || traceSetting !== undefined
               ? 'Enable the PID recording stream for 20 Hz targets, outputs and motor commands. Check boardUs for gaps.'
