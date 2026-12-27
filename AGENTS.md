@@ -21,7 +21,7 @@ vehicle telemetry as MAVLink for Bondor.
 ## Where it sits
 
 ```
-Jetson (duburi_ws) ──USB──┐
+Pi 5 (arati_ws)   ──USB──┐
                           ├── SROT board (srot-control-board)
 Bondor ──USB or LoRa──────┘
 ```
@@ -32,7 +32,7 @@ piloting.
 
 ### The contention rule
 
-**USB serial is single-owner.** There is no router or mux anywhere in this repo. If the Jetson
+**USB serial is single-owner.** There is no router or mux anywhere in this repo. If the companion
 holds the vehicle's port, Bondor cannot open it, and vice versa. To run both simultaneously
 you need either an external MAVLink router (Bondor then connects as UDP) or the LoRa link.
 
@@ -52,7 +52,7 @@ exception is raised, the vehicle just behaves wrong.
    `MAV_CMD_SROT_MOVE = 31000`; the `SROT_MOVE` p1 type codes and their ordering; the
    `FlightMode` integers; `PCA_RELAY_BASE_CH = 8`; `MAVLINK_BAUD = 115200`;
    `GCS_FAILSAFE_MS = 5000`.
-   This repo mirrors them in **`bondor/src/shared/protocol.ts`**; `duburi_ws` mirrors them in
+   This repo mirrors them in **`bondor/src/shared/protocol.ts`**; `arati_ws` mirrors them in
    `fc/srot_protocol.py` and has a drift test that reads the firmware headers directly.
    `shared/lora_telem_proto.h` is a **hand-maintained copy** of the control board's file —
    the banner in it says so, and a one-sided change does not error, it **silently fails CRC**
@@ -104,7 +104,7 @@ discards all tuning. The documented flow is Export → flash → Import → powe
 ## Vision support (planned — no code yet)
 
 `srot-control-board/VISION_API.md` specifies vision-guided control on the board, where the
-Jetson streams `LANDING_TARGET` (149) bearings and the board closes the loop at 500 Hz.
+Companion streams `LANDING_TARGET` (149) bearings and the board closes the loop at 500 Hz.
 
 When that lands, Bondor should:
 
@@ -121,7 +121,7 @@ No change is required until the firmware side exists.
 ## Payload channel FUNCTION (added 2026-08-06)
 
 `SERVOn_ROLE` is the AUTHORITY (what the board drives); `SERVOn_FUNCTION` is the IDENTITY
-(what duburi_ws calls the channel). Orthogonal — setting a Function never makes a channel
+(what arati_ws calls the channel). Orthogonal — setting a Function never makes a channel
 fireable, only `ROLE = 2` does.
 
 The firmware deliberately does not read `servo_func`; it is NVS storage so the payload map
@@ -131,7 +131,7 @@ the firmware's `include/config.h`; our mirror is `SERVO_FUNCTIONS` in
 `bondor/src/shared/protocol.ts`, and the `name` field is what makes it checkable.
 
 **APPEND-ONLY.** Three repos mirror these by hand; inserting a value silently renames every
-payload after it. duburi_ws's `test_srot_protocol_drift` referees all three copies including
+payload after it. arati_ws's `test_srot_protocol_drift` referees all three copies including
 ours — we have no firmware-aware gate of our own, so that test is the only thing that will
 catch a Bondor-side drift.
 
@@ -139,7 +139,7 @@ catch a Bondor-side drift.
 
 MEASURED: two processes both binding 14550 with `SO_REUSEADDR` — which older Bondor builds
 did and pymavlink does — both succeed, and **the newcomer takes the stream** (544 datagrams vs a trickle over
-6 s). So connecting Bondor on top of a running duburi_ws does not fail; it silently starves
+6 s). So connecting Bondor on top of a running arati_ws does not fail; it silently starves
 the companion of telemetry and command ACKs. `UdpLink` probes the port BEFORE binding
 and refuses a detected conflict. Its final bind
 also uses `reuseAddr: false`, so a late-arriving competitor cannot slip between the probe
@@ -169,20 +169,20 @@ so the fd dies -- but the bridge is still listed, the serial port is still liste
 API answers exactly as it does when healthy. Nothing is visibly wrong and no data flows;
 Bondor sits on "listening — no data from the vehicle yet".
 
-Fix is to delete and re-POST the identical bridge. duburi_ws's `connect` /
-`duburi_manager start` now print the exact two curl commands when this happens
+Fix is to delete and re-POST the identical bridge. arati_ws's `connect` /
+`arati_manager start` now print the exact two curl commands when this happens
 (`connection_config.diagnose_bridge`).
 
 ## The companion failsafe does NOT count Bondor's heartbeat
 
 `FS_GCS_SYSID`/`FS_GCS_COMPID` scope the board's companion-lost failsafe to ONE named
-source — default **255/191**, which is duburi_ws. Bondor is **255/190**, so our 1 Hz GCS
+source — default **255/191**, which is arati_ws. Bondor is **255/190**, so our 1 Hz GCS
 heartbeat never feeds that timer however healthy the link looks. `matchesCompanion()`
 treats 0 as a wildcard; anything else must match exactly.
 
 The board latches "companion seen" only once that named source has appeared, so a
 Bondor-only session on a freshly-booted board never trips it — **which is why this does
-not reproduce on a bench where duburi_ws is never run.** Once duburi_ws has connected in
+not reproduce on a bench where arati_ws is never run.** Once arati_ws has connected in
 that power cycle, arming with only Bondor connected trips `Failsafe: surfacing (companion
 lost)` after ~5 s: the board leaves MANUAL for SURFACE and drives the four VERTICAL
 thrusters (5-8), which reads as "arming spun the motors on its own".
@@ -190,7 +190,7 @@ thrusters (5-8), which reads as "arming spun the motors on its own".
 `DiveView` warns above the Arm button whenever the board's failsafe identity does not
 match Bondor's own and the failsafe is enabled. Do not "fix" this by making Bondor send
 191 — distinguishing the companion from the ground station is the entire point of those
-params, and a dead Jetson with Bondor connected must still surface.
+params, and a dead companion with Bondor connected must still surface.
 
 ### BENCH MODE — standalone Bondor, including motor direction
 
@@ -231,13 +231,13 @@ keeps producing.
 | `srot-ground-station` | the LoRa bridge **and Bondor** |
 | `srot-esc-flasher` | the 4-way ESC tool |
 
-**We NEVER commit to `duburi_ws`.** Not to `main`, not to `srot`, not "just a doc fix".
+**We NEVER commit to `arati_ws`.** Not to `main`, not to `srot`, not "just a doc fix".
 Every change we need on the companion side goes in as a **pull request** against their
 branch, and they decide. That includes the mirrored constants in `fc/srot_protocol.py`
 even though we are the source of truth for the values — being the authority on a number
 is not the same as having write access to their tree.
 
-**And the reverse.** If `duburi_ws` needs something changed in the firmware, in Bondor or
+**And the reverse.** If `arati_ws` needs something changed in the firmware, in Bondor or
 in the ESC flasher, they open a **pull request here**. They should not push directly, and
 we should not ask them to.
 
