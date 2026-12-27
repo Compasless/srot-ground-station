@@ -7,6 +7,7 @@
 //  fields } objects so the renderer needs no MAVLink codec.
 // =============================================================================
 
+import { WireLog } from './wireLog'
 import { PackedNames, TUNNEL } from './packedNames'
 import { Writable } from 'node:stream'
 import {
@@ -78,16 +79,20 @@ export class MavlinkConnection {
   private traceSequence = 0
   private traceStamp?: number
   private traceDelta?: number
+  // The raw wire on disk: begun by the first frame of a connection, kept through a redial, ended by disconnect.
+  private wire: WireLog | null = null
+  private wireError?: string
 
   // A Writable that forwards serialised MAVLink frames to the active link.
   private txStream = new Writable({
     write: (chunk: Buffer, _enc, cb) => {
       this.link?.write(chunk)
+      this.wire?.add(chunk)
       cb()
     }
   })
 
-  constructor(onMessage: MessageCb, onStatus: StatusCb) {
+  constructor(onMessage: MessageCb, onStatus: StatusCb, private readonly openWire?: () => WireLog) {
     this.onMessage = onMessage
     this.onStatus = onStatus
   }
@@ -97,7 +102,7 @@ export class MavlinkConnection {
   }
 
   private setStatus(s: ConnectionStatus): void {
-    this.status = { ...s, session: this.session }
+    this.status = { ...s, session: this.session, recording: this.wire?.path, recordingError: this.wireError }
     this.onStatus(this.status)
   }
 
@@ -118,7 +123,9 @@ export class MavlinkConnection {
     this.splitter.pipe(this.parser)
     const splitter = this.splitter
     this.parser.on('data', (packet: any) => {
-      if (session === this.session) this.handlePacket(packet)
+      if (session !== this.session) return
+      this.record(packet.buffer)
+      this.handlePacket(packet)
     })
 
     const cb = {
@@ -177,7 +184,26 @@ export class MavlinkConnection {
       }
     }
     this.retire()
+    this.wire?.close()
+    this.wire = null
+    this.wireError = undefined
     this.setStatus({ connected: false })
+  }
+
+  private record(frame: Buffer): void {
+    if (!this.wire && !this.wireError && this.openWire) {
+      try {
+        this.wire = this.openWire()
+      } catch (e) {
+        this.wireError = 'not recorded: ' + (e as Error).message
+      }
+      this.setStatus(this.status)
+    }
+    if (this.wire && !this.wire.add(frame)) {
+      this.wire = null
+      this.wireError = 'the recording ended: the disk took no more'
+      this.setStatus(this.status)
+    }
   }
 
   private retire(): void {

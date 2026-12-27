@@ -271,6 +271,9 @@ export interface ConnectionStatus {
   // Another process already held our port when we connected. Persistent: arriving
   // data does not clear it. See LinkStatus in main/mavlink/link.ts.
   conflict?: string
+  // Where the raw wire of this connection is written (main/mavlink/wireLog.ts), or why it is not.
+  recording?: string
+  recordingError?: string
 }
 
 // IPC channel names.
