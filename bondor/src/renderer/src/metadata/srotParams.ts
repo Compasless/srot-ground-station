@@ -466,7 +466,7 @@ export function getParamMeta(name: string): ParamMeta {
           ...common,
           label: `Payload ${ch} — function`,
           help:
-            'IDENTITY only: what duburi_ws calls this channel. Setting a function does NOT ' +
+            'IDENTITY only: what arati_ws calls this channel. Setting a function does NOT ' +
             'make the channel drivable — ROLE is what the board acts on.'
         }
       case 'ROLE':

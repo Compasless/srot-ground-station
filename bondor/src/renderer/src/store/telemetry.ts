@@ -285,7 +285,7 @@ interface TelemetryState {
   motorHealth?: { ts: number; ok: boolean }
   // SROT_FW_BEHAVIOUR_REV, from AUTOPILOT_VERSION.middlewareSwVersion. -1 = not read yet.
   //
-  // This is the number that decides whether the vehicle brakes. duburi_ws removed its
+  // This is the number that decides whether the vehicle brakes. arati_ws removed its
   // host-side MOVE_STOP brake because rev 2 brakes on-board, and it refuses to arm below
   // rev 2 -- so a hull flashed with older firmware coasts on every stop and abort, with
   // nothing in any log to say why. The operator needs to see it BEFORE the vehicle goes

@@ -169,7 +169,7 @@ second ESP32 as the ground receiver — `pio run -e groundstation-esp32 -t uploa
 frame as MAVLink over USB. In Bondor just **Connect → USB** to the ground-station's port; every page
 populates as if directly linked (receive-only). The **LoRa** tab shows RSSI + frame count.
 
-The full Jetson/GCS ↔ AUV contract Bondor speaks is documented in the firmware repo:
+The full companion/GCS ↔ AUV contract Bondor speaks is documented in the firmware repo:
 [srot-control-board / JETSON_COMMS.md](https://github.com/RakibulIslam1/srot-control-board/blob/main/JETSON_COMMS.md).
 
 > `src/shared/protocol.ts` hand-mirrors the firmware's MAVLink message and command ids. It is a

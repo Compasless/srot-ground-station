@@ -168,12 +168,12 @@ export function moveAckLabel(ack: { result: number; resultParam2: number }): str
 
 // ---- PCA9685 payload channels -------------------------------------------------
 // Mirrors the firmware's include/config.h. ROLE is the AUTHORITY (what the board
-// will actually drive); FUNCTION is the IDENTITY (what duburi_ws calls it). They are
+// will actually drive); FUNCTION is the IDENTITY (what arati_ws calls it). They are
 // orthogonal: setting a FUNCTION never makes a channel fireable.
 //
 // ⚠ APPEND-ONLY. Hand-mirrored in three repos -- firmware include/config.h
-// (canonical), duburi_ws fc/srot_protocol.py, and here. Inserting a value silently
-// renames every payload after it. duburi_ws's test_srot_protocol_drift referees all
+// (canonical), arati_ws fc/srot_protocol.py, and here. Inserting a value silently
+// renames every payload after it. arati_ws's test_srot_protocol_drift referees all
 // three, including this file.
 export const SERVO_ROLES = [
   { value: 0, label: 'Off' },
@@ -182,7 +182,7 @@ export const SERVO_ROLES = [
 ] as const
 
 // `name` is the firmware's own suffix (SROT_SERVO_FUNC_<name>) and is what makes
-// this a checkable mirror rather than a coincidence of numbers -- duburi_ws's drift
+// this a checkable mirror rather than a coincidence of numbers -- arati_ws's drift
 // test greps for `NAME: value` here. `label` is only what the operator reads.
 export const SERVO_FUNCTIONS = [
   { value: 0, name: 'NONE', label: 'Unassigned' },

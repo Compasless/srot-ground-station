@@ -28,8 +28,8 @@ const FIRST_DATA_TIMEOUT_MS = 4000
  *
  * MEASURED on the bench, and the numbers are why this exists. Two processes CAN
  * both bind 14550 when both set SO_REUSEADDR -- which older Bondor builds did and
- * pymavlink does too, so duburi_ws does. Both binds succeed, and **the newcomer
- * takes the stream**: with duburi_ws already running, a second binder received 544
+ * pymavlink does too, so arati_ws does. Both binds succeed, and **the newcomer
+ * takes the stream**: with arati_ws already running, a second binder received 544
  * datagrams in 6 s while the incumbent was left with a trickle.
  *
  * Sharing that port can make the GCS look healthy while starving the companion.

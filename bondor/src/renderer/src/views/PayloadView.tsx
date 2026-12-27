@@ -65,7 +65,7 @@ function Channel({ ch, connected }: { ch: number; connected: boolean }): JSX.Ele
           {/* IDENTITY, not authority. The firmware never reads SERVOn_FUNCTION -- it is
               storage so the payload map lives on the board and travels with the hull,
               instead of in a host-side table that goes stale the moment someone re-wires
-              a channel. duburi_ws reads it at bring-up.
+              a channel. arati_ws reads it at bring-up.
 
               COLLAPSED behind a disclosure, deliberately. The operator's day-to-day job on
               this tab is Role (Servo vs Switch) and testing the channel -- Function is set
@@ -73,7 +73,7 @@ function Channel({ ch, connected }: { ch: number; connected: boolean }): JSX.Ele
               at equal weight made a rarely-used field compete with the one that decides
               whether the channel does anything at all.
 
-              NOT removed: the firmware defines it, protocol.ts mirrors it, and duburi_ws's
+              NOT removed: the firmware defines it, protocol.ts mirrors it, and arati_ws's
               drift test greps this file for it. Hiding the control is a UI call; deleting
               the field would be a contract change. */}
           {showFunc ? (
